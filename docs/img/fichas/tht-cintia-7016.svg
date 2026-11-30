@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 440" width="440" height="880">
+  <defs>
+    <linearGradient id="hoja" x1="0" x2="1"><stop offset="0" stop-color="#3a4044"/><stop offset=".55" stop-color="#40474b"/><stop offset="1" stop-color="#353b3f"/></linearGradient>
+    <linearGradient id="inox" x1="0" x2="1"><stop offset="0" stop-color="#9aa1a6"/><stop offset=".45" stop-color="#eef1f3"/><stop offset="1" stop-color="#8c9398"/></linearGradient>
+    <linearGradient id="greca" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#d7dbde"/><stop offset="1" stop-color="#9ca3a8"/></linearGradient>
+  </defs>
+  <rect x="0" y="0" width="220" height="440" rx="2" fill="#2b3033"/>
+  <rect x="10" y="10" width="200" height="430" fill="url(#hoja)"/>
+  <rect x="10" y="10" width="200" height="430" fill="none" stroke="#24282b" stroke-width="2"/>
+  <g fill="url(#greca)">
+    <rect x="16" y="102" width="188" height="3" rx="1.5"/>
+    <rect x="16" y="183" width="188" height="3" rx="1.5"/>
+    <rect x="16" y="264" width="188" height="3" rx="1.5"/>
+    <rect x="16" y="345" width="188" height="3" rx="1.5"/>
+  </g>
+  <!-- tirador London 1000 vertical -->
+  <rect x="181" y="108" width="7" height="210" rx="3.5" fill="url(#inox)"/>
+  <rect x="179" y="116" width="11" height="5" rx="2" fill="#8c9398"/>
+  <rect x="179" y="305" width="11" height="5" rx="2" fill="#8c9398"/>
+  <!-- escudo RC3 y cilindro -->
+  <circle cx="184" cy="236" r="0" />
+  <circle cx="160" cy="236" r="8" fill="url(#inox)" stroke="#6f767b" stroke-width=".8"/>
+  <rect x="158.6" y="231" width="2.8" height="7" rx="1.2" fill="#3a4044"/>
+</svg>

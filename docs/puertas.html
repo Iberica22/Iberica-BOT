@@ -428,6 +428,38 @@ const MODELOS = [
     ],
   },
   // ── METÁLICA ──
+  // ── THT (Antequera) · Serie Saga 100 con escudo RC3 ──
+  // Precio = tarifa THT + portes 28 € + IVA + instalación estándar 400 €.
+  {
+    id:'tht-cintia', cat:'metalica', nombre:'THT Saga 100 · Cintia RC3',
+    nivel:'Grado RC3 — medidas totales 900 × 2100 mm',
+    precio:1545.87, img:'img/fichas/tht-cintia-7016.svg',
+    descripcion:'Puerta metálica de seguridad THT, serie Saga 100, modelo Cintia, con escudo antiefracción RC3.',
+    claves:[['Certificación RC3','escudo antiefracción RC3'],['Modelo Cintia','grecas horizontales en acero'],['RAL 7016 / blanco','antracita fuera, blanco RAL 9003 dentro'],['900 × 2100 mm','medidas totales'],['Tirador London','vertical de 1000 mm en acero'],['3 puntos de cierre','cilindro antibumping, 5 llaves']],
+    incluye:[
+      'Escudo antiefracción RC3 y cilindro antibumping con 5 llaves de puntos',
+      'Cerradura de seguridad de 3 puntos de cierre',
+      'Hoja de dos chapas de acero galvanizado de 1 mm, sin soldadura, inyectada con espuma de poliuretano de alta densidad',
+      'Marco de acero galvanizado de 1,5 mm',
+      'Cortavientos y junta de hermetización perimetral',
+      'Instalación por técnicos propios + retirada puerta antigua',
+    ],
+  },
+  {
+    id:'tht-cintia-xl', cat:'metalica', nombre:'THT Saga 100 · Cintia RC3 (hoja 900 × 2100)',
+    nivel:'Grado RC3 — medidas totales 1000 × 2150 mm',
+    precio:1763.67, img:'img/fichas/tht-cintia-7016.svg',
+    descripcion:'Puerta metálica de seguridad THT, serie Saga 100, modelo Cintia, con escudo antiefracción RC3, para huecos grandes (hoja de 900 × 2100).',
+    claves:[['Certificación RC3','escudo antiefracción RC3'],['Modelo Cintia','grecas horizontales en acero'],['RAL 7016 / blanco','antracita fuera, blanco RAL 9003 dentro'],['1000 × 2150 mm','medidas totales (hoja 900 × 2100)'],['Tirador London','vertical de 1000 mm en acero'],['3 puntos de cierre','cilindro antibumping, 5 llaves']],
+    incluye:[
+      'Escudo antiefracción RC3 y cilindro antibumping con 5 llaves de puntos',
+      'Cerradura de seguridad de 3 puntos de cierre',
+      'Hoja de dos chapas de acero galvanizado de 1 mm, sin soldadura, inyectada con espuma de poliuretano de alta densidad',
+      'Marco de acero galvanizado de 1,5 mm',
+      'Cortavientos y junta de hermetización perimetral',
+      'Instalación por técnicos propios + retirada puerta antigua',
+    ],
+  },
   {
     id:'metalica-blanco', cat:'metalica', nombre:'Puerta Metálica de Seguridad',
     nivel:'Lacado blanco — Grado 2 de serie',
@@ -722,6 +754,8 @@ const OPCIONES = [
 
 // ── Pitches comerciales por modelo ───────────────────────────────────────────
 const PITCHES = {
+  'tht-cintia':     'La primera puerta metálica de seguridad con certificación RC3: un ladrón con herramientas manuales y taladro necesita más de 5 minutos para intentar abrirla, y la mayoría desiste antes. Exterior Cintia en gris antracita con grecas en acero y tirador London vertical: moderna, sin mantenimiento y fabricada en España por THT.',
+  'tht-cintia-xl':  'La primera puerta metálica de seguridad con certificación RC3, en tamaño grande para huecos de 1000 × 2150. Exterior Cintia en gris antracita con grecas en acero y tirador London vertical: moderna, sin mantenimiento y fabricada en España por THT.',
   'foxeo-s':        `La mayoría de los intentos de robo duran menos de 3 minutos. La FOXEO S los convierte en 3 minutos infranqueables. Mirilla digital para ver quién llama antes de abrir, retenedor para abrirle sin riesgo si no lo conoce, y el cilindro Fichet con tarjeta de propiedad: solo usted puede pedir copias de su llave. Una puerta que disuade al ladrón antes de que pruebe suerte. Y si prueba, no entra.`,
   'foxeo-his':      `RC3 es la certificación que recomienda la Guardia Civil para viviendas en zonas de riesgo. La FOXEO HIS no solo la cumple: su sistema HIS (High Intrusion Security) blinda activamente los puntos más vulnerables de la puerta. Cualquier intento de forzado topará con una resistencia que la mayoría de ladrones no está preparada para superar. Si busca la tranquilidad de quien más sabe de seguridad, esta es su puerta.`,
   'spheris-s':      `Los ladrones buscan la rendija, el punto débil. El cierre multipunto de la SPHERIS S los elimina todos. Cada punto de anclaje adicional en el marco multiplica la resistencia al forzado de forma exponencial. RC3 certificado con el diseño exclusivo de la gama SPHERIS: protección real con una estética que enorgullece. Porque su puerta también es la primera imagen de su hogar.`,
@@ -738,6 +772,8 @@ const PITCHES = {
 
 // ── Especificaciones técnicas por modelo ──────────────────────────────────────
 const SPECS_MODELO = {
+  'tht-cintia':     { fab:'THT (Antequera, España)', cert:'Grado RC3', cierre:'Cerradura de 3 puntos', cil:'Cilindro antibumping con 5 llaves de puntos' },
+  'tht-cintia-xl':  { fab:'THT (Antequera, España)', cert:'Grado RC3', cierre:'Cerradura de 3 puntos', cil:'Cilindro antibumping con 5 llaves de puntos' },
   'foxeo-s':        { fab:'Fichet (Francia)',       cert:'RC2 certificado',  cierre:'Cierre multipunto Fichet',              cil:'Cilindro Fichet con tarjeta de propiedad' },
   'foxeo-his':      { fab:'Fichet (Francia)',       cert:'RC3 certificado',  cierre:'Sistema HIS anti-intrusión',            cil:'Cilindro Fichet RC3 con tarjeta de propiedad' },
   'spheris-s':      { fab:'Fichet (Francia)',       cert:'RC3 certificado',  cierre:'Multipunto reforzado SPHERIS',          cil:'Cilindro Fichet premium con tarjeta de propiedad' },
@@ -1019,7 +1055,7 @@ function renderModelos() {
 
 function renderPaneles() {
   const zona = document.getElementById('panelZona');
-  if (catActiva==='metalica' || !modeloSeleccionado) { zona.classList.remove('visible'); return; }
+  if (sinPaneles() || !modeloSeleccionado) { zona.classList.remove('visible'); return; }
   zona.classList.add('visible');
   document.getElementById('panelLados').innerHTML = LADOS.map(([l, titulo]) => {
     const c = panelCfg[l];
@@ -1338,7 +1374,7 @@ function desglosePresupuesto() {
   if (!modeloSeleccionado || modeloSeleccionado.precio === null) return null;
   const puerta = modeloSeleccionado.precio;
   let paneles = 0;
-  if (catActiva !== 'metalica') {
+  if (!sinPaneles()) {
     for (const [l] of LADOS) { const p = precioLado(l); if (p) paneles += p; }
   }
   let extras = 0;
@@ -1370,7 +1406,7 @@ function payloadFactusol() {
     descripcion: `Puerta ${modeloSeleccionado.cat.toUpperCase()} ${modeloSeleccionado.nombre} — ${modeloSeleccionado.nivel}`,
     cantidad: 1, precioBase: base(modeloSeleccionado.precio), ivaPct: 21,
   }];
-  if (catActiva !== 'metalica') {
+  if (!sinPaneles()) {
     for (const [l, titulo] of LADOS) {
       const c = panelCfg[l];
       if (c.id === 'liso') continue;
@@ -1442,7 +1478,7 @@ function actualizarTotal() {
   document.getElementById('modeloSelTxt').textContent =
     modeloSeleccionado ? (modeloSeleccionado.cat.toUpperCase()+' '+modeloSeleccionado.nombre) : 'Selecciona un modelo';
   const panelTxt = document.getElementById('panelSelTxt');
-  if (modeloSeleccionado && catActiva!=='metalica') {
+  if (modeloSeleccionado && !sinPaneles()) {
     const partes = LADOS.map(([l]) => {
       const c = panelCfg[l];
       if (c.id === 'liso') return null;
@@ -1569,24 +1605,119 @@ async function leerPdfFactusol(archivo) {
     document.getElementById('notasPresupuesto').value = r.descripcion.join(' · ');
     // Modelo: si se reconoce, se elige solo (cambiando a su pestaña)
     const id = modeloDesdeTexto(r.descripcion.join(' '));
-    const m = id && MODELOS.find((x) => x.id === id);
+    const delCatalogo = id && MODELOS.find((x) => x.id === id);
+    let m = delCatalogo;
     if (m) {
       const btn = [...document.querySelectorAll('.tab')].find((b) => (b.getAttribute('onclick') || '').includes(`'${m.cat}'`));
       if (btn) filtrar(m.cat, btn);
       seleccionar(m.id);
-      document.getElementById('notasPresupuesto').value = r.descripcion.join(' · ');
+    } else {
+      // No es un modelo del catálogo: puerta a medida con simulación
+      m = modeloAMedida(r);
+      catActiva = 'otros';
+      document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+      seleccionar(m.id);
     }
+    // En las puertas a medida la descripción ya va en «Todo lo que incluye»
+    document.getElementById('notasPresupuesto').value = delCatalogo ? r.descripcion.join(' · ') : '';
     actualizarTotal();
     out.innerHTML = `<div>✅ <b>Presupuesto ${escHtml(r.numero || 'sin número')}</b>${r.fecha ? ' · ' + escHtml(r.fecha) : ''} · <b>${precioDec(r.total)}</b> IVA incluido${r.validezDias ? ` · válido ${r.validezDias} días` : ''}</div>
       <div>Cliente: <b>${escHtml(r.cliente.nombre || '— (escríbelo abajo)')}</b></div>
-      <div>Modelo: ${m ? `<b>${escHtml(m.nombre)}</b> (elegido solo; cámbialo si no es)` : '<span class="fs-aviso">no lo reconozco: elígelo en su pestaña</span>'}</div>
+      <div>Modelo: ${delCatalogo ? `<b>${escHtml(m.nombre)}</b> (elegido solo; cámbialo si no es)` : `<b>${escHtml(m.nombre)}</b> · <span class="fs-aviso">no es del catálogo: se presenta como puerta a medida con una simulación</span>`}</div>
+      ${delCatalogo ? '' : `<div style="display:flex;gap:14px;align-items:center;margin-top:6px"><img src="${m.img}" style="height:120px;background:#fff;border-radius:8px;padding:6px"><div>${(m.claves||[]).map(([a,b])=>`<div>${escHtml(a)}: <b>${escHtml(b)}</b></div>`).join('')}</div></div>`}
       <div class="fs-lineas">${escHtml(r.descripcion.join('\n') || '(sin descripción)')}</div>
-      <div style="margin-top:6px;opacity:.85">Ahora elige los paneles (exterior e interior) según la descripción y pulsa «Generar PDF». Los paneles y extras salen como incluidos: el precio es el de FactuSOL.</div>
+      <div style="margin-top:6px;opacity:.85">${delCatalogo ? 'Ahora elige los paneles (exterior e interior) según la descripción y pulsa «Generar PDF». Los paneles y extras salen como incluidos: el precio es el de FactuSOL.' : 'Revisa la simulación y pulsa «Generar PDF».'}</div>
       <button onclick="quitarImportFS()">Quitar los datos de FactuSOL</button>`;
   } catch (e) {
     out.innerHTML = `<span class="fs-aviso">⚠️ No se pudo leer el PDF: ${escHtml(e.message || e)}</span>`;
   }
 }
+// ── Puerta a medida: interpretar la descripción de FactuSOL ──────────────────
+// Si no es un modelo del catálogo, se saca de la descripción lo que hace falta
+// para presentarla (material, color, hojas, panel, medidas, tirador…) y se
+// dibuja una simulación orientativa.
+const capitaliza1 = (t) => { const x = String(t).toLowerCase().replace(/\s+/g, ' ').trim(); return x.charAt(0).toUpperCase() + x.slice(1); };
+const COLORES_SIM = [[/antracita|7016|gris oscuro/, '#3d4246', 'Gris antracita'], [/negr|9005/, '#232527', 'Negro'], [/gris|plata|9006/, '#9aa0a5', 'Gris'],
+  [/sapel|nogal|madera/, '#7a3b22', 'Madera'], [/roble/, '#b98b57', 'Roble'], [/verde/, '#2f6b3a', 'Verde'], [/marr|bronce/, '#5b3a25', 'Marrón'], [/blanc|9010|9016|9003/, '#f5f5f2', 'Blanco']];
+function interpretarDescripcion(lineas) {
+  const txt = lineas.join(' ');
+  const t = txt.toLowerCase();
+  const material = /alumin/.test(t) ? 'aluminio' : /pvc/.test(t) ? 'PVC' : /hierro|forja/.test(t) ? 'hierro' : /acero|metal/.test(t) ? 'acero' : /madera/.test(t) ? 'madera' : null;
+  const col = COLORES_SIM.find(([re]) => re.test(t)) || [null, '#d9d4c7', null];
+  const hojas = /(dos|2|doble)\s+hojas?|doble hoja/.test(t) ? 2 : 1;
+  const panel = /ranurad|lamas|rayas|lineas/.test(t) ? 'ranurado' : /cristal|vidrio/.test(t) ? 'cristal' : /barrote|reja/.test(t) ? 'barrotes' : 'liso';
+  const mMed = t.match(/(\d{2,4}(?:[.,]\d)?)\s*[*x×]\s*(\d{2,4}(?:[.,]\d)?)/);
+  const ancho = mMed ? parseFloat(mMed[1].replace(',', '.')) : null, alto = mMed ? parseFloat(mMed[2].replace(',', '.')) : null;
+  const tirador = /tirador|manill[oó]n/.test(t) ? (/inox|acero/.test(t) ? 'Tirador inox' : 'Tirador') : null;
+  const electrica = /el[eé]c?t?rico|electric|motor|automat/.test(t); // también «elecrico» (errata habitual)
+  const mNom = txt.match(/PUERTA\s+DE\s+([^.]+)/i);
+  const nombre = mNom ? 'Puerta de ' + mNom[1].toLowerCase().replace(/\s+/g, ' ').trim() : capitaliza1(lineas[0] || 'Puerta a medida');
+  const unidad = ancho && ancho < 30 ? 'm' : 'cm';
+  const medidaTxt = ancho ? `${String(ancho).replace('.', ',')} × ${String(alto).replace('.', ',')} ${unidad}` : null;
+  const claves = [
+    material && ['Material', capitaliza1(material) + (col[2] ? ' · ' + col[2].toLowerCase() : '')],
+    ['Hojas', hojas === 2 ? 'Dos hojas' : 'Una hoja'],
+    ['Panel', panel === 'ranurado' ? 'Ranurado (líneas horizontales)' : panel === 'cristal' ? 'Con cristal' : panel === 'barrotes' ? 'Con barrotes' : 'Liso'],
+    medidaTxt && ['Medidas', medidaTxt + ' (ancho × alto)'],
+    electrica && ['Cierre', 'Cerradura con apertura eléctrica'],
+    tirador && ['Tirador', tirador],
+  ].filter(Boolean).slice(0, 6);
+  // La descripción en conceptos, para «Todo lo que incluye»: se juntan las
+  // líneas cortadas («…ANCLAJE Y CIERRE» + «ELÉCTRICO») y se quita la primera
+  // frase («Suministro e instalación de puerta de…»), que ya es el título.
+  const juntas = [];
+  for (const l0 of lineas) {
+    const l = l0.replace(/\belec?rico\b/gi, 'eléctrico').trim();
+    const prev = juntas[juntas.length - 1];
+    if (prev && !/\.$/.test(prev) && (/\b(de|del|y|e|en|con|a|la|el|para|por)$/i.test(prev) || /^\S+$/.test(l))) juntas[juntas.length - 1] = prev + ' ' + l;
+    else juntas.push(l);
+  }
+  const conceptos = juntas.map((x) => x.replace(/\.$/, '')).filter((x) => !/^suministro|^puerta de/i.test(x));
+  const incluye = conceptos.map(capitaliza1).concat(['Instalación por técnicos propios']);
+  return { nombre: capitaliza1(nombre), material, color: col[1], colorTxt: col[2], hojas, panel, ancho, alto, tirador, electrica, claves, incluye, medidaTxt };
+}
+function svgSimulacion(sp) {
+  const ratio = sp.ancho && sp.alto ? Math.min(2.4, Math.max(0.35, sp.ancho / sp.alto)) : (sp.hojas === 2 ? 1.1 : 0.45);
+  const H = 300, W = Math.round(H * ratio), m = 8;
+  const oscuro = (hex) => { const n = parseInt(hex.slice(1), 16); const f = (v) => Math.max(0, Math.round(v * 0.72)); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+  const claro = /f5f5f2|d9d4c7/.test(sp.color);
+  const linea = claro ? '#c9ccce' : oscuro(sp.color);
+  let g = `<rect x="0" y="0" width="${W}" height="${H}" fill="${claro ? '#e4e6e7' : oscuro(sp.color)}" rx="2"/>`;
+  const hojaW = (W - 2 * m - (sp.hojas === 2 ? 4 : 0)) / sp.hojas;
+  for (let i = 0; i < sp.hojas; i++) {
+    const x = m + i * (hojaW + 4), y = m, h = H - 2 * m;
+    g += `<rect x="${x}" y="${y}" width="${hojaW}" height="${h}" fill="${sp.color}" stroke="${linea}" stroke-width="1.5"/>`;
+    if (sp.panel === 'ranurado') for (let k = 1; k <= 7; k++) g += `<rect x="${x + 6}" y="${y + k * h / 8 - 1}" width="${hojaW - 12}" height="2.4" fill="${linea}" rx="1"/>`;
+    if (sp.panel === 'cristal') g += `<rect x="${x + hojaW * 0.2}" y="${y + h * 0.1}" width="${hojaW * 0.6}" height="${h * 0.45}" fill="#bcd6e3" stroke="${linea}" stroke-width="1.5"/>`;
+    if (sp.panel === 'barrotes') for (let k = 1; k < 8; k++) g += `<rect x="${x + k * hojaW / 8 - 1.5}" y="${y + 6}" width="3" height="${h - 12}" fill="${linea}"/>`;
+  }
+  // Tirador y cerradura en la hoja principal (la de la derecha si son dos)
+  const xh = sp.hojas === 2 ? m + hojaW + 4 + 12 : m + hojaW - 14;
+  if (sp.tirador) g += `<rect x="${xh - 2.5}" y="${H * 0.35}" width="5" height="${H * 0.3}" rx="2.5" fill="#dfe3e6" stroke="#8c9398" stroke-width=".8"/>`;
+  g += `<circle cx="${xh + (sp.tirador ? 0 : 0)}" cy="${H * 0.52}" r="4" fill="#dfe3e6" stroke="#8c9398" stroke-width=".8"/>`;
+  if (sp.electrica) g += `<g transform="translate(${xh - 7},${H * 0.6})"><path d="M8 0 L2 9 H7 L5 16 L12 6 H7 Z" fill="#e8b021"/></g>`;
+  // Cotas
+  let cotas = '';
+  if (sp.ancho) cotas += `<line x1="0" y1="${H + 12}" x2="${W}" y2="${H + 12}" stroke="#666" stroke-width="1"/><text x="${W / 2}" y="${H + 26}" font-size="12" text-anchor="middle" fill="#444" font-family="Arial">${String(sp.ancho).replace('.', ',')}</text>`;
+  if (sp.alto) cotas += `<line x1="${W + 12}" y1="0" x2="${W + 12}" y2="${H}" stroke="#666" stroke-width="1"/><text x="${W + 18}" y="${H / 2}" font-size="12" fill="#444" font-family="Arial" transform="rotate(90 ${W + 18} ${H / 2})" text-anchor="middle">${String(sp.alto).replace('.', ',')}</text>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 ${W + 40} ${H + 36}" width="${W + 40}" height="${H + 36}">${g}${cotas}</svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+function modeloAMedida(r) {
+  const sp = interpretarDescripcion(r.descripcion);
+  const m = {
+    id: 'fs-medida', cat: 'otros', nombre: sp.nombre,
+    nivel: [sp.material && capitaliza1(sp.material), sp.colorTxt, sp.hojas === 2 ? 'dos hojas' : null, sp.medidaTxt].filter(Boolean).join(' · ') || 'Fabricada a medida',
+    precio: r.total, img: svgSimulacion(sp), claves: sp.claves, incluye: sp.incluye,
+    descripcion: `${sp.nombre}, fabricada a medida para su hueco e instalada por nuestro equipo propio. Le enviamos esta simulación para que vea cómo quedará; las medidas exactas las confirmamos en la visita.`,
+  };
+  SPECS_MODELO[m.id] = { cert: 'Fabricada a medida' };
+  const i = MODELOS.findIndex((x) => x.id === m.id);
+  if (i >= 0) MODELOS.splice(i, 1);
+  MODELOS.push(m);
+  return m;
+}
+
 function quitarImportFS() {
   presuImportado = null;
   document.getElementById('fsResultado').innerHTML = '';
@@ -1620,6 +1751,8 @@ function mesLimiteSinConf() {
 // Ficha técnica del modelo (página propia, con texto nítido: el catálogo
 // del fabricante viene a muy poca resolución). Foto + características numeradas.
 const FICHAS_MODELO = {
+  'tht-cintia':    { titulo: 'THT Saga 100', imagen: 'img/fichas/tht-saga100-detalles.jpg' },
+  'tht-cintia-xl': { titulo: 'THT Saga 100', imagen: 'img/fichas/tht-saga100-detalles.jpg' },
   'k100': {
     titulo: 'KIUSO 100', foto: 'img/fichas/k100-puerta.jpg',
     items: [
@@ -1683,7 +1816,9 @@ function paginaFicha(m, abs, e) {
     <div class="sellos">${f.sellos.map(x=>`<span>${e(x)}</span>`).join('')}</div>
   </section>`;
 }
-const TIPO_PUERTA = { fichet:'Puerta acorazada', kiuso:'Puerta acorazada', blindada:'Puerta blindada', metalica:'Puerta metálica de seguridad' };
+const TIPO_PUERTA = { fichet:'Puerta acorazada', kiuso:'Puerta acorazada', blindada:'Puerta blindada', metalica:'Puerta metálica de seguridad', otros:'Puerta a medida' };
+// Metálicas y puertas a medida (desde FactuSOL) no llevan paneles
+const sinPaneles = () => catActiva === 'metalica' || catActiva === 'otros';
 // 2.799,85 € (con punto de miles también en 4 cifras)
 const precioDec = (n) => { const [ent, dec] = (Math.round(n*100)/100).toFixed(2).split('.'); return ent.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + dec + ' €'; };
 
@@ -1701,7 +1836,7 @@ function generarPDF() {
   const specs  = SPECS_MODELO[m.id] || {};
   const tipo   = TIPO_PUERTA[m.cat] || 'Puerta de seguridad';
   const cert   = specs.cert || m.nivel.split('—')[0].trim();
-  const conPaneles = catActiva !== 'metalica';
+  const conPaneles = !sinPaneles();
   const opcionesSel      = [...opcionesActivas].map(id=>OPCIONES.find(o=>o.id===id)).filter(Boolean);
   const opcionesVisibles = opcionesSel.filter(o=>!o.ocultoPDF);
   const opcionesOcultas  = opcionesSel.filter(o=>o.ocultoPDF);
@@ -1872,7 +2007,7 @@ function generarPDF() {
   ${(cli.nombre||cli.direccion||cli.telefono||cli.email)?`<div class="cli"><div><div class="kicker">Presupuesto preparado para</div><div class="nom">${e(cli.nombre||'—')}</div></div><div class="dat">${cli.direccion?e(cli.direccion)+'<br>':''}${cli.telefono?'Tel. '+e(cli.telefono)+'<br>':''}${cli.email?e(cli.email):''}</div></div>`:''}
   <div class="hero">
     <div>
-      <div class="badges"><span class="bdg">${e(m.cat.toUpperCase())}</span><span class="bdg v">${e(cert)}</span>${regalo?`<span class="bdg o">Regalo: ${e(regalo)}</span>`:''}</div>
+      <div class="badges"><span class="bdg">${e(m.cat==='otros'?'IBÉRICA':m.cat.toUpperCase())}</span><span class="bdg v">${e(cert)}</span>${regalo?`<span class="bdg o">Regalo: ${e(regalo)}</span>`:''}</div>
       <div class="tipo">${e(tipo)}</div>
       <div class="modelo">${e(m.nombre)}</div>
       <div class="nivel">${e(m.nivel)}</div>
@@ -1883,6 +2018,11 @@ function generarPDF() {
       ${total!==null?`<div class="p">${precioDec(total)}</div><div class="iva">IVA incluido</div>${resumenPanelPrecio?`<div class="n">${e(resumenPanelPrecio)}</div>`:''}<hr><div class="n">o 12 cuotas de</div><div class="cuota">${precioDec(cuota)}/mes</div><div class="n">sin intereses · Cetelem</div>`:`<div class="p" style="font-size:20px">A consultar</div><div class="n">con nuestro técnico</div>`}
     </div>
   </div>
+  ${!conPaneles && m.img ? `<div class="kicker" style="margin-top:14px">${m.cat==='otros'?'Simulación de su puerta':'Su puerta'}</div>
+  <div style="display:grid;grid-template-columns:62mm 1fr;gap:18px;margin-top:8px;align-items:center">
+    <div style="background:#eef1ee;border:1px solid var(--borde);border-radius:14px;padding:12px;text-align:center"><img src="${m.img.startsWith('data:')?m.img:abs(m.img)}" style="max-height:60mm;max-width:100%"><div style="font-size:9.5px;color:var(--gris);margin-top:4px">Imagen orientativa</div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">${(m.claves||[]).map(([a,b])=>`<div style="background:var(--claro);border:1px solid var(--borde);border-radius:10px;padding:9px 11px"><b style="display:block;font-size:13px;color:var(--osc)">${e(a)}</b><span style="font-size:11px;color:var(--gris)">${e(b)}</span></div>`).join('')}</div>
+  </div>` : ''}
   ${conPaneles?`<div class="kicker" style="margin-top:22px">Los paneles que ha elegido</div>
   <div class="paneles" style="margin-top:8px">${tarjetaPanel('Cara exterior', ext)}${tarjetaPanel('Cara interior', int)}</div>`:''}
   ${notas?`<div class="notas"><b>Notas:</b> ${e(notas)}</div>`:''}
@@ -1930,7 +2070,7 @@ ${fichas}
   ${cabPag('Su tranquilidad, a una llamada')}
   <h1 style="margin-bottom:16px">¿Por qué Ibérica Seguridad?</h1>
   <div class="g3">
-    ${[['3 años de garantía total','Puerta e instalación, por escrito y sin letra pequeña.'],['Técnicos propios certificados','Instala nuestro equipo, no subcontratas.'],['Certificación europea',e(cert)+' según norma UNE-EN 1627.'],['Instaladores oficiales','De las firmas de referencia: FICHET y KIUSO.'],['Postventa local en Almería','Respuesta rápida de quien le instaló la puerta.'],['Precio cerrado','Sin sorpresas: retirada de su puerta antigua incluida.']]
+    ${[['3 años de garantía total','Puerta e instalación, por escrito y sin letra pequeña.'],['Técnicos propios certificados','Instala nuestro equipo, no subcontratas.'],(m.cat==='otros'?['Fabricada a medida','Para su hueco exacto, tomamos las medidas en la visita.']:['Certificación europea',e(cert)+' según norma UNE-EN 1627.']),['Instaladores oficiales','De las firmas de referencia: FICHET, KIUSO y THT.'],['Postventa local en Almería','Respuesta rápida de quien le instaló la puerta.'],['Precio cerrado','Sin sorpresas: retirada de su puerta antigua incluida.']]
       .map(([t,d])=>`<div class="card claro"><div class="ic">✓</div><b class="t">${t}</b><div class="d">${d}</div></div>`).join('')}
   </div>
   <div class="card testi"><div><div class="stars">★★★★★</div><div style="font-style:italic;font-size:13px">“Llegaron puntuales, dejaron todo perfecto y el precio fue exactamente el del presupuesto. Sin sorpresas, sin excusas. Muy recomendables.”</div><div style="color:var(--gris);font-size:11px;margin-top:4px">— María J., Almería · Google Reviews</div></div>
@@ -1963,7 +2103,7 @@ function enviarWhatsApp() {
   const cli        = datosCliente();
   const t          = totalCalculado();
   const fv         = fechaValidez();
-  const panelLabel = catActiva!=='metalica'
+  const panelLabel = !sinPaneles()
     ? `Exterior: ${resumenLado('ext')} · Interior: ${resumenLado('int')}`
     : modeloSeleccionado.nivel;
   const opsSel = [...opcionesActivas].map(id=>OPCIONES.find(x=>x.id===id)).filter(Boolean);
@@ -2003,7 +2143,7 @@ function enviarEmail() {
   if (!cli.email) { alert('Introduce el email del cliente primero.'); return; }
   const t   = totalCalculado();
   const fv  = fechaValidez();
-  const panelLabel = catActiva!=='metalica'
+  const panelLabel = !sinPaneles()
     ? `Exterior: ${resumenLado('ext')} · Interior: ${resumenLado('int')}`
     : modeloSeleccionado.nivel;
   const opsSel = [...opcionesActivas].map(id=>OPCIONES.find(x=>x.id===id)).filter(Boolean);
