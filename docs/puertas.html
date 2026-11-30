@@ -182,6 +182,16 @@
   .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
 
 
+  .tab-fs { border-style:dashed !important; }
+  .import-fs { margin:0 20px 18px; padding:16px 18px; border:1.5px dashed var(--verde); border-radius:12px; background:rgba(58,154,53,.06); color:var(--blanco); }
+  .import-fs h2 { font-size:16px; margin-bottom:6px; }
+  .import-fs p { font-size:13px; opacity:.85; margin-bottom:10px; line-height:1.5; }
+  .import-fs input[type=file] { font-size:14px; }
+  .fs-datos { margin-top:12px; font-size:13px; line-height:1.6; }
+  .fs-datos b { color:var(--verde); }
+  .fs-datos .fs-lineas { margin-top:6px; padding:8px 10px; background:rgba(0,0,0,.25); border-radius:8px; white-space:pre-wrap; font-size:12px; }
+  .fs-datos button { margin-top:10px; background:transparent; border:1px solid #e05555; color:#e05555; border-radius:8px; padding:6px 12px; cursor:pointer; }
+  .fs-aviso { color:#e6a435; }
 </style>
 </head>
 <body>
@@ -195,6 +205,14 @@
   <button class="tab" onclick="filtrar('kiuso',this)">KIUSO Acorazada</button>
   <button class="tab" onclick="filtrar('blindada',this)">Puerta Blindada</button>
   <button class="tab" onclick="filtrar('metalica',this)">Puerta Metálica</button>
+  <button class="tab tab-fs" onclick="abrirImportarFS()">📄 Desde FactuSOL</button>
+</div>
+
+<div class="import-fs" id="importFS" hidden>
+  <h2>📄 Convertir un presupuesto de FactuSOL</h2>
+  <p>Sube el PDF del presupuesto de FactuSOL. Se leen el cliente, el número, la descripción y el total. Después revisa el modelo y los paneles (si se reconoce el modelo, se elige solo) y pulsa <b>«Generar PDF»</b>: sale con este formato, con el <b>número y el precio de FactuSOL</b>.</p>
+  <input type="file" id="fsArchivo" accept="application/pdf" onchange="leerPdfFactusol(this.files[0])">
+  <div class="fs-datos" id="fsResultado"></div>
 </div>
 
 <div class="modelos-zona">
@@ -1315,6 +1333,8 @@ function calcDescuento(base, d) {
 
 // ── Desglose económico completo ──────────────────────────────────────────────
 function desglosePresupuesto() {
+  // Presupuesto importado de FactuSOL: manda su total
+  if (presuImportado && modeloSeleccionado) return { puerta: presuImportado.total, paneles: 0, extras: 0, dPuerta: 0, dPaneles: 0, dExtras: 0, dTotal: 0, descuentoTotal: 0, total: presuImportado.total };
   if (!modeloSeleccionado || modeloSeleccionado.precio === null) return null;
   const puerta = modeloSeleccionado.precio;
   let paneles = 0;
@@ -1434,7 +1454,8 @@ function actualizarTotal() {
   const desg = desglosePresupuesto();
   const nExtras = extrasManuales.length;
   let infoTxt = '';
-  if (nExtras) infoTxt += `${nExtras} extra${nExtras>1?'s':''} a medida`;
+  if (presuImportado && modeloSeleccionado) infoTxt += `Precio de FactuSOL${presuImportado.numero ? ' · nº ' + presuImportado.numero : ''}`;
+  else if (nExtras) infoTxt += `${nExtras} extra${nExtras>1?'s':''} a medida`;
   if (desg && desg.descuentoTotal > 0) infoTxt += `${infoTxt?' · ':''}Descuentos: −${formatPrecio(desg.descuentoTotal)}`;
   document.getElementById('descTxt').textContent = infoTxt;
   document.getElementById('importeTxt').innerHTML = t!==null
@@ -1457,7 +1478,124 @@ function datosCliente() {
     direccion:document.getElementById('cliDireccion').value.trim(),
   };
 }
+// ── Importar un presupuesto de FactuSOL (PDF) ────────────────────────────────
+// Se lee el texto del PDF en el navegador (pdf.js) y se usan su número, su
+// total (IVA incluido) y su descripción. Con un presupuesto importado, el
+// PDF sale con ese número y ese precio, y los paneles y extras «incluidos».
+let presuImportado = null; // { numero, fecha, total, validezDias, cliente, descripcion }
+function abrirImportarFS() {
+  const z = document.getElementById('importFS');
+  z.hidden = !z.hidden;
+  if (!z.hidden) z.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function cargarPdfJs() {
+  if (window.pdfjsLib) return;
+  await new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+// Texto del PDF por líneas (agrupando por altura), respetando huecos
+async function lineasPdf(archivo) {
+  await cargarPdfJs();
+  const pdf = await pdfjsLib.getDocument({ data: await archivo.arrayBuffer() }).promise;
+  const lineas = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const pag = await pdf.getPage(n);
+    const items = (await pag.getTextContent()).items.filter((i) => i.str && i.str.trim());
+    const filas = [];
+    for (const it of items) {
+      const y = it.transform[5], x = it.transform[4];
+      let f = filas.find((r) => Math.abs(r.y - y) < 3);
+      if (!f) { f = { y, items: [] }; filas.push(f); }
+      f.items.push({ x, w: it.width || 0, t: it.str });
+    }
+    filas.sort((a, b) => b.y - a.y);
+    for (const f of filas) {
+      f.items.sort((a, b) => a.x - b.x);
+      let txt = '', fin = null;
+      for (const it of f.items) { if (fin !== null) txt += it.x - fin > 12 ? '   ' : (it.x - fin > 1.5 ? ' ' : ''); txt += it.t; fin = it.x + it.w; }
+      lineas.push(txt.trim());
+    }
+  }
+  return lineas;
+}
+const numES = (t) => parseFloat(String(t).replace(/\./g, '').replace(',', '.'));
+function parsearFactusol(lineas) {
+  const todo = lineas.join('\n');
+  const r = { numero: null, fecha: null, total: null, validezDias: null, cliente: {}, descripcion: [] };
+  const mNum = todo.match(/Presupuesto\s+(\d{1,3})\s+(\d{5,7})/i);
+  if (mNum) r.numero = `${mNum[1]}/${mNum[2]}`;
+  const mFecha = todo.match(/\b(\d{2}\/\d{2}\/\d{4})\b/); if (mFecha) r.fecha = mFecha[1];
+  const mTot = todo.match(/TOTAL\s*:?\s*([\d.]+,\d{2})/i); if (mTot) r.total = numES(mTot[1]);
+  const mVal = todo.match(/VALIDEZ[^\n]*?(\d{1,3})\s*D[IÍ]AS/i); if (mVal) r.validezDias = parseInt(mVal[1], 10);
+  // Cliente: lo que hay antes de la cabecera DOCUMENTO/NÚMERO que no es de Ibérica
+  const iDoc = lineas.findIndex((l) => /DOCUMENTO/i.test(l) && /N[UÚ]MERO/i.test(l));
+  const propias = /IBERICA|IB[EÉ]RICA|ESTA[NÑ]O|04009|^ALMER[IÍ]A$|B04709796|950\s?088\s?086|^0$/i;
+  const cab = (iDoc > 0 ? lineas.slice(0, iDoc) : []).map((l) => l.trim()).filter((l) => l && !propias.test(l) && !/^ALMER[IÍ]A\b/i.test(l) && !/^\d{5}\s+ALMER/i.test(l));
+  const tel = cab.find((l) => /^\+?\d[\d\s]{8,}$/.test(l));
+  const resto = cab.filter((l) => l !== tel);
+  if (resto[0]) r.cliente.nombre = resto[0];
+  if (resto.length > 1) r.cliente.direccion = resto.slice(1).join(', ');
+  if (tel) r.cliente.telefono = tel.replace(/\s/g, '');
+  // Descripción: entre la cabecera de líneas y la de impuestos
+  const iIni = lineas.findIndex((l) => /ART[IÍ]CULO/i.test(l) && /DESCRIPCI[OÓ]N/i.test(l));
+  const iFin = lineas.findIndex((l, i) => i > iIni && /^TIPO\b/i.test(l) && /IMPORTE/i.test(l));
+  if (iIni >= 0) for (const l of lineas.slice(iIni + 1, iFin > iIni ? iFin : undefined)) {
+    const t = l.replace(/(\s+-?[\d.]+(,\d+)?)+\s*$/, '').trim(); // fuera cantidades e importes del final
+    if (t && !/^[\d.,\s%-]+$/.test(t)) r.descripcion.push(t);
+  }
+  return r;
+}
+function modeloDesdeTexto(txt) {
+  const t = txt.toLowerCase();
+  const reglas = [[/spheris[^a-z]*xp/, 'spheris-xp'], [/spheris[^a-z]*his/, 'spheris-his'], [/spheris/, 'spheris-s'], [/foxeo[^a-z]*his/, 'foxeo-his'], [/foxeo/, 'foxeo-s'],
+    [/kronos/, 'kronos'], [/k[\s-]?xxi|kxxi/, 'k-xxi'], [/grado\s*v\b/, 'grado-v'], [/k\s?-?100|kiuso\s*100/, 'k100'], [/blindad/, 'blindada'], [/metal[ií]ca.*madera/, 'metalica-madera'], [/metal[ií]ca/, 'metalica-blanco']];
+  for (const [re, id] of reglas) if (re.test(t)) return id;
+  return null;
+}
+async function leerPdfFactusol(archivo) {
+  const out = document.getElementById('fsResultado');
+  if (!archivo) return;
+  out.innerHTML = 'Leyendo el PDF…';
+  try {
+    const lineas = await lineasPdf(archivo);
+    if (!lineas.length) { out.innerHTML = '<span class="fs-aviso">⚠️ El PDF no tiene texto (puede que FactuSOL lo haya exportado en blanco). Vuelve a exportarlo o imprímelo como PDF.</span>'; return; }
+    const r = parsearFactusol(lineas);
+    if (!r.total) { out.innerHTML = '<span class="fs-aviso">⚠️ No encuentro el TOTAL en el PDF. ¿Es un presupuesto de FactuSOL?</span>'; return; }
+    presuImportado = r;
+    // Cliente y notas
+    if (r.cliente.nombre) document.getElementById('cliNombre').value = r.cliente.nombre;
+    if (r.cliente.direccion) document.getElementById('cliDireccion').value = r.cliente.direccion;
+    if (r.cliente.telefono) document.getElementById('cliTelefono').value = r.cliente.telefono;
+    document.getElementById('notasPresupuesto').value = r.descripcion.join(' · ');
+    // Modelo: si se reconoce, se elige solo (cambiando a su pestaña)
+    const id = modeloDesdeTexto(r.descripcion.join(' '));
+    const m = id && MODELOS.find((x) => x.id === id);
+    if (m) {
+      const btn = [...document.querySelectorAll('.tab')].find((b) => (b.getAttribute('onclick') || '').includes(`'${m.cat}'`));
+      if (btn) filtrar(m.cat, btn);
+      seleccionar(m.id);
+      document.getElementById('notasPresupuesto').value = r.descripcion.join(' · ');
+    }
+    actualizarTotal();
+    out.innerHTML = `<div>✅ <b>Presupuesto ${escHtml(r.numero || 'sin número')}</b>${r.fecha ? ' · ' + escHtml(r.fecha) : ''} · <b>${precioDec(r.total)}</b> IVA incluido${r.validezDias ? ` · válido ${r.validezDias} días` : ''}</div>
+      <div>Cliente: <b>${escHtml(r.cliente.nombre || '— (escríbelo abajo)')}</b></div>
+      <div>Modelo: ${m ? `<b>${escHtml(m.nombre)}</b> (elegido solo; cámbialo si no es)` : '<span class="fs-aviso">no lo reconozco: elígelo en su pestaña</span>'}</div>
+      <div class="fs-lineas">${escHtml(r.descripcion.join('\n') || '(sin descripción)')}</div>
+      <div style="margin-top:6px;opacity:.85">Ahora elige los paneles (exterior e interior) según la descripción y pulsa «Generar PDF». Los paneles y extras salen como incluidos: el precio es el de FactuSOL.</div>
+      <button onclick="quitarImportFS()">Quitar los datos de FactuSOL</button>`;
+  } catch (e) {
+    out.innerHTML = `<span class="fs-aviso">⚠️ No se pudo leer el PDF: ${escHtml(e.message || e)}</span>`;
+  }
+}
+function quitarImportFS() {
+  presuImportado = null;
+  document.getElementById('fsResultado').innerHTML = '';
+  document.getElementById('fsArchivo').value = '';
+  actualizarTotal();
+}
+
 function numeroPresupuesto() {
+  if (presuImportado?.numero) return presuImportado.numero;
   // Si ya se grabó en FACTUSOL y el presupuesto no ha cambiado desde
   // entonces, usamos el número real asignado por FACTUSOL.
   if (presuFactusol && modeloSeleccionado) {
@@ -1470,7 +1608,7 @@ function fechaHoy() {
   return new Date().toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric'});
 }
 function fechaValidez() {
-  const d = new Date(); d.setDate(d.getDate()+10);
+  const d = new Date(); d.setDate(d.getDate()+(presuImportado?.validezDias || 10));
   return d.toLocaleDateString('es-ES',{day:'2-digit',month:'long',year:'numeric'});
 }
 function mesLimiteSinConf() {
@@ -1575,7 +1713,7 @@ function generarPDF() {
   // Paneles elegidos (exterior / interior) con su foto
   const ladoInfo = (l) => {
     const c = panelCfg[l];
-    const p = precioLado(l);
+    const p = presuImportado ? 0 : precioLado(l); // con precio de FactuSOL, todo incluido
     const pd = PANEL_PDF[c.id] || PANEL_PDF['liso'];
     const fab = c.id==='estega' ? 'Panel aluminio Estega' : c.id==='blinsur' ? 'Tablero DM Blinsur' : c.id==='indupanel' ? 'Panel Indupanel' : 'Panel Ibérica';
     return { id: c.id, nombre: resumenLado(l), precio: p, img: imgPanelLado(l), swatch: pd.swatch, desc: pd.desc, colores: pd.colores, fab };
@@ -1604,8 +1742,8 @@ function generarPDF() {
     '<b>Marco de acero</b> marrón o blanco',
   ] : [`<b>Acabado:</b> ${e(m.nivel)}`];
   const servicio = ['Visita técnica gratuita de medición','Instalación por técnicos propios','Retirada y gestión de la puerta antigua','Terminaciones de carpintería','Limpieza de la zona de trabajo','3 años de garantía por escrito'];
-  const extrasFilas = opcionesVisibles.map(o=>[o.nombre, o.precio!==null?formatPrecio(o.precio):'A consultar'])
-    .concat(extrasManuales.map(x=>[x.concepto, formatPrecio(x.importe)]));
+  const extrasFilas = opcionesVisibles.map(o=>[o.nombre, presuImportado ? 'Incluido' : o.precio!==null?formatPrecio(o.precio):'A consultar'])
+    .concat(extrasManuales.map(x=>[x.concepto, presuImportado ? 'Incluido' : formatPrecio(x.importe)]));
   const lineasResumen = []
     .concat(conPaneles && ext.precio ? [[`Panel exterior: ${ext.nombre}`, `+${formatPrecio(ext.precio)}`]] : [])
     .concat(conPaneles && int.precio ? [[`Panel interior: ${int.nombre}`, `+${formatPrecio(int.precio)}`]] : [])
@@ -1760,7 +1898,7 @@ ${conPaneles?`<section class="hoja">
       <div class="pbig-t"><p>${e(i.desc)}</p><p class="sel"><b>◆ Su elección:</b> ${e(i.nombre)}</p>${i.colores?`<p class="sel"><b>◆ Colores disponibles:</b> ${e(i.colores)}</p>`:''}</div>
     </div></div>`).join('')}
   <div class="pgrid">${PANELES.map(pp=>{const md=PANEL_PDF[pp.id]||PANEL_PDF['liso'];const bs=[panelCfg.ext.id===pp.id?'EXT':null,panelCfg.int.id===pp.id?'INT':null].filter(Boolean);
-    return `<div class="pmini${bs.length?' on':''}"><div class="psw" style="${md.swatch}"></div><b>${e(pp.nombre.replace(' estándar (sapelly o blanco)','').replace(' (lacado, RAL, diseño...)',''))}</b><span>${pp.precioTxt?pp.precioTxt:pp.precio===null?'Consultar':pp.precio===0?'Incluido':'+'+formatPrecio(pp.precio)}</span>${bs.length?`<em>▲ ${bs.join(' + ')}</em>`:''}</div>`;}).join('')}</div>
+    return `<div class="pmini${bs.length?' on':''}"><div class="psw" style="${md.swatch}"></div><b>${e(pp.nombre.replace(' estándar (sapelly o blanco)','').replace(' (lacado, RAL, diseño...)',''))}</b><span>${presuImportado?'':pp.precioTxt?pp.precioTxt:pp.precio===null?'Consultar':pp.precio===0?'Incluido':'+'+formatPrecio(pp.precio)}</span>${bs.length?`<em>▲ ${bs.join(' + ')}</em>`:''}</div>`;}).join('')}</div>
 </section>`:''}
 
 ${fichas}
