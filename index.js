@@ -2079,6 +2079,7 @@ async function cargarEstadoDesdeRedis() {
     Object.assign(campanas.contactos, campanasGuardadas.contactos || {});
     Object.assign(campanas.conversaciones, campanasGuardadas.conversaciones || {});
     if (typeof campanasGuardadas.nievesBaja === "boolean") campanas.nievesBaja = campanasGuardadas.nievesBaja;
+    if (campanasGuardadas.nievesBajaForzada) campanas.nievesBajaForzada = true;
     indexarWamidsCampana();
   }
   const react3mGuardado = await redisGet("iberica:reactivacion3m");
@@ -6731,6 +6732,7 @@ async function avisarNievesCampana(telefono, conv, descripcion, prioridad = fals
   conv.nievesTs = conv.nievesTs || Date.now();
   const cliente = conversaciones[telefono]?.nombre || conv.nombre || `Cliente ${k}`;
   const paraNoemi = atiendeNoemi(conv);
+  if (paraNoemi && conv.campana !== "REACT-3M") conv.llevaNoemi = true;
   // Los del mensaje de los 3 meses son postventa: a quien esté de turno
   const destinoAviso = conv.campana === "REACT-3M" ? determinarDestinatarioNotificacion()
     : paraNoemi ? ((await destinoNoemi()) || NOTIFICACIONES_CONFIG.mari) : NOTIFICACIONES_CONFIG.nieves;
@@ -7577,7 +7579,11 @@ app.get("/admin/api/reactivacion-3m/lanzar", authAdmin, async (req, res) => res.
 // WhatsApp Opt Out, [NOCOM] en FactuSOL y (si se aplica) sin el «sí» a
 // recibir información.
 const NIEVES_FAMILIA = ["juan miguel arcos cirera"];
-const nievesDeBaja = () => campanas.nievesBaja !== false;   // por defecto, de baja
+// Vuelta de Nieves: desde NIEVES_VUELVE (YYYY-MM-DD, hora de Madrid) deja de
+// estar de baja sola, sin tocar nada. nieves-baja?baja=1 la vuelve a poner.
+const NIEVES_VUELVE = process.env.NIEVES_VUELVE || "2026-12-02";
+const nievesDeBaja = () => campanas.nievesBaja !== false &&
+  !(NIEVES_VUELVE && diaMadrid(new Date()) >= NIEVES_VUELVE && !campanas.nievesBajaForzada);
 // Resultado de la llamada de Nieves en una nota: REACT … SI-ALTA / SI-REV / SI-TRAB / NO / BAJA / NC1 / NC2
 function resultadoNotaNieves(texto) {
   const t = normalizaTxt(texto || "").toUpperCase();
@@ -7703,7 +7709,8 @@ app.get("/admin/api/campanas/nieves", authAdmin, async (req, res) => {
 });
 // Nieves de baja (los «SÍ» de su lista van a Noemí) o de vuelta: ?baja=0 / ?baja=1
 app.get("/admin/api/campanas/nieves-baja", authAdmin, (req, res) => {
-  if (req.query.baja === "0" || req.query.baja === "1") { campanas.nievesBaja = req.query.baja === "1"; guardarCampanas(); }
+  // ?baja=1 después de la fecha de vuelta la fuerza (por si se alarga la baja)
+  if (req.query.baja === "0" || req.query.baja === "1") { campanas.nievesBaja = req.query.baja === "1"; campanas.nievesBajaForzada = req.query.baja === "1"; guardarCampanas(); }
   res.json({ ok: true, nievesDeBaja: nievesDeBaja(), respuestasDeSuListaVanA: nievesDeBaja() ? "Noemí" : "Nieves" });
 });
 
@@ -7726,7 +7733,9 @@ async function destinoNoemi() {
 }
 // Mientras Nieves está de baja, todo lo de las campañas que iba a ella
 // (sus clientes altos y el resto de Navidad) lo atiende Noemí.
-const atiendeNoemi = (conv) => nievesDeBaja() && !!conv;
+// Lo que Noemí ya empezó a atender mientras Nieves estaba de baja, lo sigue
+// llevando ella; lo nuevo vuelve a Nieves cuando se incorpora.
+const atiendeNoemi = (conv) => !!conv && (nievesDeBaja() || !!conv.llevaNoemi);
 
 function estadisticasCampanas() {
   const listas = Object.values(campanas.listas).sort((a, b) => b.creada - a.creada).map((l) => {

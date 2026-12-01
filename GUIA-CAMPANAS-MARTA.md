@@ -170,7 +170,7 @@ Con `nieves-baja` activado (lo está por defecto):
   Navidad) lo atiende **Noemí**, y Marta dice «te llama Noemí». Los avisos
   generales de campañas van a Noemí y a Mari.
 
-Cuando vuelva, `/admin/api/campanas/nieves-baja?baja=0` lo deja todo como antes.
+**Vuelta de Nieves: 2 de diciembre de 2026.** Desde ese día Marta lo deja todo como antes ella sola (variable `NIEVES_VUELVE` en Railway para cambiar la fecha). Las conversaciones de campaña que ya llevaba Noemí siguen con Noemí; las nuevas van a Nieves. Si la baja se alargara: `/admin/api/campanas/nieves-baja?baja=1`.
 - **Pasos:**
   1. `/admin/api/campanas/nieves?calcular=1` y, al rato,
      `/admin/api/campanas/nieves` para ver quién entra y por qué se excluye
