@@ -236,7 +236,12 @@ Para comprobar el [NOCOM] hace falta la misma clave en los dos sitios:
   días sin poder enviarse, se descarta.
 - **Nota en el parte** con cada envío y con lo que conteste.
 - **Las respuestas las entiende Marta** (reglas y, si no está claro, IA):
-  - «Hola» → se presenta y le pregunta si va todo bien, sin avisar a nadie;
+  - «No recuerdo qué me hicisteis», «¿qué trabajo?», «¿quién sois?» →
+    le dice qué trabajo fue y la fecha, sacados del parte (solo el tipo de
+    trabajo, nunca el asunto tal cual ni las notas), y le vuelve a preguntar.
+    Si aun así no lo ubica, pasa a la oficina;
+  - «Hola» → se presenta, le dice qué trabajo y cuándo, y le pregunta si va
+    todo bien, sin avisar a nadie;
   - «Todo bien» → lo agradece, recuerda el 950 088 086 y cierra;
   - algo no va bien → lo pasa a la oficina para que le llamen (postventa);
   - pide otro trabajo, pregunta u otra cosa → a la oficina;
@@ -246,6 +251,12 @@ Para comprobar el [NOCOM] hace falta la misma clave en los dos sitios:
 - **Al pasarlo a Marta:** apagar el flujo de Zoho Flow y abrir una vez
   `/admin/api/reactivacion-3m/importar`. Así entran los partes cerrados en
   los últimos 90 días y nadie se queda sin su mensaje.
+
+- **Plantilla con el trabajo y la fecha (recomendada):** muchos clientes
+  no recuerdan el trabajo porque `iberica_reactivacion_mes3` no lo dice.
+  Si se aprueba en Meta una nueva con {{1}} nombre, {{2}} trabajo («el
+  cambio de bombín») y {{3}} fecha («el 3 de septiembre»), se pone su nombre
+  en `REACT3M_TEMPLATE` y `REACT3M_PARAMS=detalle` en Railway.
 
 Enlaces: `/admin/api/reactivacion-3m` (pendientes y enviados),
 `/admin/api/reactivacion-3m/lanzar` (lanzarlo a mano, envía de verdad).

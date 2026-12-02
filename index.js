@@ -6601,9 +6601,40 @@ function clasificarRespuestaCampanaReglas(texto, paso) {
 // (reglas y, si no está claro, la IA) y contesta como corresponde: un
 // saludo se contesta sin avisar a nadie; «todo bien» se agradece y se
 // cierra; un problema o un trabajo nuevo pasan a la oficina.
+// «No recuerdo qué me hicisteis»: la plantilla de Meta no dice el trabajo
+// ni la fecha, así que Marta los saca del parte (solo el tipo de trabajo,
+// nunca el asunto tal cual ni las notas) y se los recuerda.
+const NO_RECUERDA_3M = /(no (me )?(recuerdo|acuerdo)|no lo recuerdo|que trabajo|cual trabajo|que (me )?(hicisteis|hicieron|habeis hecho)|que me (hicisteis|arreglasteis)|cuando (fue|me|vinisteis|estuvisteis)|de que (trabajo|va|me hablas|se trata)|no se (de )?que (trabajo|es|me)|quien (sois|eres|me escribe)|no os conozco|no he (contratado|llamado|pedido)|yo no (he|os)|se habran equivocado|os habeis equivocado|equivocad|no (me )?suena)/;
+const fechaLarga3m = (ts) => {
+  const [a, m, d] = diaMadrid(new Date(ts)).split("-").map(Number);
+  const anioHoy = Number(diaMadrid(new Date()).slice(0, 4));
+  return `el ${d} de ${MESES[m - 1]}${a !== anioHoy ? ` de ${a}` : ""}`;
+};
+// Trabajo y fecha del parte de los 3 meses (se guardan en la entrada)
+async function datosTrabajo3m(e) {
+  if (!e) return null;
+  if (e.trabajo === undefined && e.caseId) {
+    try {
+      const token = await obtenerTokenZoho();
+      const caso = (await axios.get(`https://www.zohoapis.eu/crm/v2/Cases/${e.caseId}`, { headers: { Authorization: `Zoho-oauthtoken ${token}` } })).data?.data?.[0] || null;
+      const tr = caso ? trabajoDesdeArticulo(caso.Subject || "", "t4") : null;
+      e.trabajo = tr ? tr.frase : null;
+      const f = caso ? fechaCierreParte(caso) : null;
+      if (f) e.fechaTrabajoTs = f;
+      guardarReact3m();
+    } catch (err) { console.error("[Reactivación 3m] No se pudo leer el parte:", err.message); }
+  }
+  const ts = e.fechaTrabajoTs || e.cerradoTs;
+  return { trabajo: e.trabajo || "un trabajo de cerrajería", fecha: ts ? fechaLarga3m(ts) : null, ref: e.ref };
+}
+const fraseRecuerdo3m = (d) => d
+  ? `te hicimos ${d.trabajo}${d.fecha ? ` ${d.fecha}` : ""}`
+  : "te hicimos un trabajo de cerrajería hace unos meses";
+
 async function clasificarRespuesta3m(texto) {
   const t = normalizaTxt(texto).replace(/[¡!¿?.,;:"'()]/g, " ").replace(/\s+/g, " ").trim();
   if (!t) return "otro";
+  if (NO_RECUERDA_3M.test(t)) return "no_recuerda";
   if (/^(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|ey|hola marta|hola buenas)( (que tal|como estas|marta))?$/.test(t)) return "saludo";
   if (/^(gracias|muchas gracias|ok|okey|vale|perfecto|genial|de nada|igualmente|un saludo|saludos)$/.test(t) || !/[a-z0-9]/.test(t)) return "cortesia";
   const problema = /(no funciona|no va bien|falla|fallo|roto|rota|se ha roto|problema|cuesta|duro|dura|atasca|atascad|no cierra|no abre|ruido|vuelta en vacio|da una vuelta|se sale|cojea|desajust|holgura|se queda)/.test(t);
@@ -6618,14 +6649,14 @@ async function clasificarRespuesta3m(texto) {
       openai.chat.completions.create({
         model: "gpt-4o-mini", temperature: 0, max_tokens: 6,
         messages: [
-          { role: "system", content: "Una cerrajería escribió a un cliente: «Han pasado unos meses desde que trabajamos juntos, ¿qué tal está funcionando todo?». Clasifica la respuesta del cliente con UNA palabra: saludo (solo saluda), bien (todo funciona bien / contento), problema (algo no va bien con el trabajo o la puerta/cerradura), servicio (quiere otro trabajo, presupuesto o que vayan), pregunta (pregunta algo), cortesia (gracias, ok…), otro." },
+          { role: "system", content: "Una cerrajería escribió a un cliente: «Han pasado unos meses desde que trabajamos juntos, ¿qué tal está funcionando todo?». Clasifica la respuesta del cliente con UNA palabra: no_recuerda (no recuerda qué trabajo le hicimos o cuándo, o no sabe quiénes somos), saludo (solo saluda), bien (todo funciona bien / contento), problema (algo no va bien con el trabajo o la puerta/cerradura), servicio (quiere otro trabajo, presupuesto o que vayan), pregunta (pregunta algo), cortesia (gracias, ok…), otro." },
           { role: "user", content: String(texto).slice(0, 400) },
         ],
       }),
       new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000)),
     ]);
-    const c = normalizaTxt(res.choices?.[0]?.message?.content || "").replace(/[^a-z]/g, "");
-    return ["saludo", "bien", "problema", "servicio", "pregunta", "cortesia", "otro"].includes(c) ? c : "otro";
+    const c = normalizaTxt(res.choices?.[0]?.message?.content || "").replace(/[^a-z_]/g, "");
+    return ["no_recuerda", "saludo", "bien", "problema", "servicio", "pregunta", "cortesia", "otro"].includes(c) ? c : "otro";
   } catch (_) { return bien ? "bien" : "otro"; }
 }
 
@@ -6649,9 +6680,27 @@ async function manejarRespuesta3m({ telefono, conv, texto, t }) {
   console.log(`[Reactivación 3m] Respuesta de ${k}: ${cat}`);
   const enviar = (msg) => enviarMensaje(telefono, msg);
   switch (cat) {
-    case "saludo":
-      await enviar(`¡Hola${nombre}! 😊 Soy Marta, el asistente de WhatsApp de Ibérica Seguridad. Te escribíamos para saber qué tal sigue todo con el trabajo que te hicimos. ¿Va todo bien?`);
+    case "no_recuerda": {
+      if (conv.recordado3m) {
+        // Ya se lo recordamos y sigue sin ubicarlo: mejor que llame la oficina
+        await enviar(`Perdona la confusión${nombre}. Se lo paso a la oficina para que te llamen y lo aclaren. Si no quieres más mensajes, responde BAJA.`);
+        await avisarNievesCampana(telefono, conv, `no recuerda el trabajo (mensaje de los 3 meses): "${String(texto).slice(0, 150)}"${entrada?.ref ? ` (parte ${entrada.ref})` : ""}`);
+        nota("Sigue sin recordar el trabajo: avisada la oficina.");
+        conv.paso = "con_oficina";
+        break;
+      }
+      const d = await datosTrabajo3m(entrada);
+      await enviar(`¡Perdona${nombre}, no te lo dijimos! Somos Ibérica Seguridad, la cerrajería de Almería: ${fraseRecuerdo3m(d)}. Te escribíamos solo para saber si sigue funcionando todo bien. ¿Qué tal va?`);
+      nota("No recordaba el trabajo: Marta le dice qué se hizo y cuándo.");
+      conv.recordado3m = true;
       break;
+    }
+    case "saludo": {
+      const d = await datosTrabajo3m(entrada);
+      await enviar(`¡Hola${nombre}! 😊 Soy Marta, el asistente de WhatsApp de Ibérica Seguridad. ${entrada ? `Hace unos meses ${fraseRecuerdo3m(d)}` : "Hace unos meses te hicimos un trabajo"} y queríamos saber qué tal sigue todo. ¿Va todo bien?`);
+      conv.recordado3m = !!entrada;
+      break;
+    }
     case "cortesia":
       break;
     case "bien":
@@ -7497,7 +7546,13 @@ async function react3mDiario({ forzar = false } = {}) {
         continue;
       }
       const plantilla = esRec ? REACT3M_RECORDATORIO : REACT3M_PLANTILLA;
-      const params = esRec ? [e.nombre || "hola"] : [e.nombre || "hola", "Ibérica Seguridad"];
+      // REACT3M_PARAMS=detalle: plantilla nueva con {{2}} trabajo y {{3}} fecha
+      // («Hola {{1}}… te hicimos {{2}} {{3}}…»), para que el cliente lo ubique
+      let params = esRec ? [e.nombre || "hola"] : [e.nombre || "hola", "Ibérica Seguridad"];
+      if (!esRec && (process.env.REACT3M_PARAMS || "").toLowerCase() === "detalle") {
+        const d = await datosTrabajo3m(e);
+        params = [e.nombre || "hola", d.trabajo, d.fecha || "hace unos meses"];
+      }
       let res;
       try { res = await enviarPlantillaCampana({ k: e.k, clave: `34${e.k}`, nombre: e.nombre }, plantilla, params, { ...cfg }); }
       catch (err) { res = { ok: false, detalle: err.message }; }
