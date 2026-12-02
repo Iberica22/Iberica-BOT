@@ -1532,6 +1532,7 @@ async function cargarPdfJs() {
 // Texto del PDF por líneas (agrupando por altura), respetando huecos
 async function lineasPdf(archivo) {
   await cargarPdfJs();
+  lineasPdf.filas = [];
   const pdf = await pdfjsLib.getDocument({ data: await archivo.arrayBuffer() }).promise;
   const lineas = [];
   for (let n = 1; n <= pdf.numPages; n++) {
@@ -1550,21 +1551,51 @@ async function lineasPdf(archivo) {
       let txt = '', fin = null;
       for (const it of f.items) { if (fin !== null) txt += it.x - fin > 12 ? '   ' : (it.x - fin > 1.5 ? ' ' : ''); txt += it.t; fin = it.x + it.w; }
       lineas.push(txt.trim());
+      lineasPdf.filas.push(f);
     }
   }
   return lineas;
 }
+lineasPdf.filas = [];
 const numES = (t) => parseFloat(String(t).replace(/\./g, '').replace(',', '.'));
 function parsearFactusol(lineas) {
   const todo = lineas.join('\n');
   const r = { numero: null, fecha: null, total: null, validezDias: null, cliente: {}, descripcion: [] };
-  const mNum = todo.match(/Presupuesto\s+(\d{1,3})\s+(\d{5,7})/i);
+  // Nº: «Presupuesto 7 260203» (plantilla antigua) o «Nº 7 260217» (nueva)
+  const mNum = todo.match(/Presupuesto\s+(\d{1,3})\s+(\d{5,7})/i) || todo.match(/N[º°o]\.?\s*(\d{1,3})\s+(\d{5,7})/i);
   if (mNum) r.numero = `${mNum[1]}/${mNum[2]}`;
   const mFecha = todo.match(/\b(\d{2}\/\d{2}\/\d{4})\b/); if (mFecha) r.fecha = mFecha[1];
   const mTot = todo.match(/TOTAL\s*:?\s*([\d.]+,\d{2})/i); if (mTot) r.total = numES(mTot[1]);
+  // Plantilla nueva: «TOTAL PRESUPUESTO» y la cifra en otra línea. Vale la
+  // cantidad que sea base + IVA; si no se encuentra, la mayor del documento.
+  if (!r.total) {
+    const cifras = [...todo.matchAll(/\b\d{1,3}(?:\.\d{3})*,\d{2}\b/g)].map((m) => numES(m[0])).filter((n) => n > 0);
+    const suma = cifras.find((t) => cifras.some((b) => cifras.some((i) => b !== t && i !== t && Math.abs(b + i - t) < 0.02)));
+    r.total = suma || (cifras.length ? Math.max(...cifras) : null);
+  }
   const mVal = todo.match(/VALIDEZ[^\n]*?(\d{1,3})\s*D[IÍ]AS/i); if (mVal) r.validezDias = parseInt(mVal[1], 10);
-  // Cliente: lo que hay antes de la cabecera DOCUMENTO/NÚMERO que no es de Ibérica
-  const iDoc = lineas.findIndex((l) => /DOCUMENTO/i.test(l) && /N[UÚ]MERO/i.test(l));
+  // Plantilla nueva: el cliente va en la columna «DATOS DEL CLIENTE»
+  const filas = lineasPdf.filas || [];
+  const fCab = filas.find((f) => f.items.some((i) => /DATOS DEL CLIENTE/i.test(i.t)));
+  if (fCab) {
+    const x0 = fCab.items.find((i) => /DATOS DEL CLIENTE/i.test(i.t)).x - 4;
+    const x1 = (fCab.items.find((i) => /DATOS DEL PRESUPUESTO/i.test(i.t))?.x ?? 9999) - 4;
+    const yFin = (filas.find((f) => f.items.some((i) => /ART[IÍ]CULO/i.test(i.t)))?.y) ?? -1;
+    const col = [];
+    for (const f of filas) {
+      if (f.y >= fCab.y || f.y <= yFin) continue;
+      const t = f.items.filter((i) => i.x >= x0 && i.x < x1).map((i) => i.t).join(' ').replace(/\s+/g, ' ').trim();
+      const limpio = t.replace(/\bDOCUMENTO\b/gi, '').replace(/\s+/g, ' ').trim();
+      if (limpio && !/^(Nif|C[oó]digo)\b/i.test(limpio)) col.push(limpio);
+    }
+    const tel = col.find((l) => /^\+?\d[\d\s]{8,}$/.test(l));
+    const resto = col.filter((l, i) => l !== tel && col.findIndex((x) => x.toUpperCase() === l.toUpperCase()) === i);
+    if (resto[0]) r.cliente.nombre = resto[0];
+    if (resto.length > 1) r.cliente.direccion = resto.slice(1).join(', ');
+    if (tel) r.cliente.telefono = tel.replace(/\s/g, '');
+  }
+  // Plantilla antigua: lo que hay antes de la cabecera DOCUMENTO/NÚMERO que no es de Ibérica
+  const iDoc = fCab ? -1 : lineas.findIndex((l) => /DOCUMENTO/i.test(l) && /N[UÚ]MERO/i.test(l));
   const propias = /IBERICA|IB[EÉ]RICA|ESTA[NÑ]O|04009|^ALMER[IÍ]A$|B04709796|950\s?088\s?086|^0$/i;
   const cab = (iDoc > 0 ? lineas.slice(0, iDoc) : []).map((l) => l.trim()).filter((l) => l && !propias.test(l) && !/^ALMER[IÍ]A\b/i.test(l) && !/^\d{5}\s+ALMER/i.test(l));
   const tel = cab.find((l) => /^\+?\d[\d\s]{8,}$/.test(l));
@@ -1574,7 +1605,7 @@ function parsearFactusol(lineas) {
   if (tel) r.cliente.telefono = tel.replace(/\s/g, '');
   // Descripción: entre la cabecera de líneas y la de impuestos
   const iIni = lineas.findIndex((l) => /ART[IÍ]CULO/i.test(l) && /DESCRIPCI[OÓ]N/i.test(l));
-  const iFin = lineas.findIndex((l, i) => i > iIni && /^TIPO\b/i.test(l) && /IMPORTE/i.test(l));
+  const iFin = lineas.findIndex((l, i) => i > iIni && ((/^TIPO\b/i.test(l) && /IMPORTE/i.test(l)) || /^CONDICIONES DE PAGO|DESGLOSE ECON/i.test(l)));
   if (iIni >= 0) for (const l of lineas.slice(iIni + 1, iFin > iIni ? iFin : undefined)) {
     const t = l.replace(/(\s+-?[\d.]+(,\d+)?)+\s*$/, '').trim(); // fuera cantidades e importes del final
     if (t && !/^[\d.,\s%-]+$/.test(t)) r.descripcion.push(t);
@@ -1623,8 +1654,8 @@ async function leerPdfFactusol(archivo) {
     actualizarTotal();
     out.innerHTML = `<div>✅ <b>Presupuesto ${escHtml(r.numero || 'sin número')}</b>${r.fecha ? ' · ' + escHtml(r.fecha) : ''} · <b>${precioDec(r.total)}</b> IVA incluido${r.validezDias ? ` · válido ${r.validezDias} días` : ''}</div>
       <div>Cliente: <b>${escHtml(r.cliente.nombre || '— (escríbelo abajo)')}</b></div>
-      <div>Modelo: ${delCatalogo ? `<b>${escHtml(m.nombre)}</b> (elegido solo; cámbialo si no es)` : `<b>${escHtml(m.nombre)}</b> · <span class="fs-aviso">no es del catálogo: se presenta como puerta a medida con una simulación</span>`}</div>
-      ${delCatalogo ? '' : `<div style="display:flex;gap:14px;align-items:center;margin-top:6px"><img src="${m.img}" style="height:120px;background:#fff;border-radius:8px;padding:6px"><div>${(m.claves||[]).map(([a,b])=>`<div>${escHtml(a)}: <b>${escHtml(b)}</b></div>`).join('')}</div></div>`}
+      <div>Modelo: ${delCatalogo ? `<b>${escHtml(m.nombre)}</b> (elegido solo; cámbialo si no es)` : `<b>${escHtml(m.nombre)}</b> · <span class="fs-aviso">no es del catálogo: se presenta como ${escHtml((m.tipoTxt||'trabajo a medida').toLowerCase())}${m.img ? ' con una simulación' : ''}</span>`}</div>
+      ${delCatalogo ? '' : `<div style="display:flex;gap:14px;align-items:center;margin-top:6px">${m.img ? `<img src="${m.img}" style="height:120px;background:#fff;border-radius:8px;padding:6px">` : ''}<div>${(m.claves||[]).map(([a,b])=>`<div>${escHtml(a)}: <b>${escHtml(b)}</b></div>`).join('')}</div></div>`}
       <div class="fs-lineas">${escHtml(r.descripcion.join('\n') || '(sin descripción)')}</div>
       <div style="margin-top:6px;opacity:.85">${delCatalogo ? 'Ahora elige los paneles (exterior e interior) según la descripción y pulsa «Generar PDF». Los paneles y extras salen como incluidos: el precio es el de FactuSOL.' : 'Revisa la simulación y pulsa «Generar PDF».'}</div>
       <button onclick="quitarImportFS()">Quitar los datos de FactuSOL</button>`;
@@ -1650,11 +1681,22 @@ function interpretarDescripcion(lineas) {
   const ancho = mMed ? parseFloat(mMed[1].replace(',', '.')) : null, alto = mMed ? parseFloat(mMed[2].replace(',', '.')) : null;
   const tirador = /tirador|manill[oó]n/.test(t) ? (/inox|acero/.test(t) ? 'Tirador inox' : 'Tirador') : null;
   const electrica = /el[eé]c?t?rico|electric|motor|automat/.test(t); // también «elecrico» (errata habitual)
-  const mNom = txt.match(/PUERTA\s+DE\s+([^.]+)/i);
-  const nombre = mNom ? 'Puerta de ' + mNom[1].toLowerCase().replace(/\s+/g, ' ').trim() : capitaliza1(lineas[0] || 'Puerta a medida');
+  // ¿Qué es? Puerta (se dibuja) u otro trabajo a medida (mueble, armario…)
+  const mTipo = txt.match(/\b(PUERTA|CANCELA|MUEBLE|ARMARIO|VENTANA|MAMPARA|PERSIANA|CERRAMIENTO|REJA)S?\b\s*([^.:]*)/i);
+  const tipoObj = mTipo ? mTipo[1].toLowerCase() : 'puerta';
+  const esPuerta = /puerta|cancela/.test(tipoObj) && !/mueble|armario/.test(t);
+  const nombre = mTipo ? capitaliza1(`${mTipo[1]} ${mTipo[2]}`.replace(/\b(compuest[oa] por|formad[oa] por)\b.*$/i, '').trim())
+    : capitaliza1(lineas[0] || 'Puerta a medida');
+  const tipoTxt = esPuerta ? (tipoObj === 'cancela' ? 'Cancela a medida' : 'Puerta a medida') : capitaliza1(tipoObj) + ' a medida';
   const unidad = ancho && ancho < 30 ? 'm' : 'cm';
   const medidaTxt = ancho ? `${String(ancho).replace('.', ',')} × ${String(alto).replace('.', ',')} ${unidad}` : null;
-  const claves = [
+  const acabado = (t.match(/\b(liso|lacad[oa]|anodizad[oa]|mate|brillo|texturad[oa]|imitaci[oó]n madera)\b/) || [])[1];
+  const claves = !esPuerta ? [
+    material && ['Material', capitaliza1(material)],
+    (col[2] || acabado) && ['Acabado', [col[2], acabado].filter(Boolean).join(' · ')],
+    ['Fabricación', 'A medida de su espacio'],
+    ['Instalación', 'Por nuestros técnicos'],
+  ].filter(Boolean) : [
     material && ['Material', capitaliza1(material) + (col[2] ? ' · ' + col[2].toLowerCase() : '')],
     ['Hojas', hojas === 2 ? 'Dos hojas' : 'Una hoja'],
     ['Panel', panel === 'ranurado' ? 'Ranurado (líneas horizontales)' : panel === 'cristal' ? 'Con cristal' : panel === 'barrotes' ? 'Con barrotes' : 'Liso'],
@@ -1672,9 +1714,9 @@ function interpretarDescripcion(lineas) {
     if (prev && !/\.$/.test(prev) && (/\b(de|del|y|e|en|con|a|la|el|para|por)$/i.test(prev) || /^\S+$/.test(l))) juntas[juntas.length - 1] = prev + ' ' + l;
     else juntas.push(l);
   }
-  const conceptos = juntas.map((x) => x.replace(/\.$/, '')).filter((x) => !/^suministro|^puerta de/i.test(x));
+  const conceptos = juntas.map((x) => x.replace(/\s*\.$/, '').replace(/\s+\.\s+/g, '. ')).filter((x) => !/^suministro|^puerta de|compuest[oa] por:?$/i.test(x));
   const incluye = conceptos.map(capitaliza1).concat(['Instalación por técnicos propios']);
-  return { nombre: capitaliza1(nombre), material, color: col[1], colorTxt: col[2], hojas, panel, ancho, alto, tirador, electrica, claves, incluye, medidaTxt };
+  return { nombre: capitaliza1(nombre), material, color: col[1], colorTxt: col[2], hojas, panel, ancho, alto, tirador, electrica, claves, incluye, medidaTxt, esPuerta, tipoTxt };
 }
 function svgSimulacion(sp) {
   const ratio = sp.ancho && sp.alto ? Math.min(2.4, Math.max(0.35, sp.ancho / sp.alto)) : (sp.hojas === 2 ? 1.1 : 0.45);
@@ -1707,9 +1749,11 @@ function modeloAMedida(r) {
   const sp = interpretarDescripcion(r.descripcion);
   const m = {
     id: 'fs-medida', cat: 'otros', nombre: sp.nombre,
-    nivel: [sp.material && capitaliza1(sp.material), sp.colorTxt, sp.hojas === 2 ? 'dos hojas' : null, sp.medidaTxt].filter(Boolean).join(' · ') || 'Fabricada a medida',
-    precio: r.total, img: svgSimulacion(sp), claves: sp.claves, incluye: sp.incluye,
-    descripcion: `${sp.nombre}, fabricada a medida para su hueco e instalada por nuestro equipo propio. Le enviamos esta simulación para que vea cómo quedará; las medidas exactas las confirmamos en la visita.`,
+    nivel: (sp.esPuerta ? [sp.material && capitaliza1(sp.material), sp.colorTxt, sp.hojas === 2 ? 'dos hojas' : null, sp.medidaTxt] : [sp.material && capitaliza1(sp.material), sp.colorTxt]).filter(Boolean).join(' · ') || 'Fabricado a medida',
+    precio: r.total, img: sp.esPuerta ? svgSimulacion(sp) : null, claves: sp.claves, incluye: sp.incluye, tipoTxt: sp.tipoTxt,
+    descripcion: sp.esPuerta
+      ? `${sp.nombre}, fabricada a medida para su hueco e instalada por nuestro equipo propio. Le enviamos esta simulación para que vea cómo quedará; las medidas exactas las confirmamos en la visita.`
+      : `${sp.nombre}, fabricado a medida de su espacio e instalado por nuestro equipo propio, con materiales de primera calidad y acabado profesional.`,
   };
   SPECS_MODELO[m.id] = { cert: 'Fabricada a medida' };
   const i = MODELOS.findIndex((x) => x.id === m.id);
@@ -1834,7 +1878,7 @@ function generarPDF() {
   const desg   = desglosePresupuesto();
   const pitch  = PITCHES[m.id] || m.descripcion;
   const specs  = SPECS_MODELO[m.id] || {};
-  const tipo   = TIPO_PUERTA[m.cat] || 'Puerta de seguridad';
+  const tipo   = m.tipoTxt || TIPO_PUERTA[m.cat] || 'Puerta de seguridad';
   const cert   = specs.cert || m.nivel.split('—')[0].trim();
   const conPaneles = !sinPaneles();
   const opcionesSel      = [...opcionesActivas].map(id=>OPCIONES.find(o=>o.id===id)).filter(Boolean);
@@ -2018,9 +2062,9 @@ function generarPDF() {
       ${total!==null?`<div class="p">${precioDec(total)}</div><div class="iva">IVA incluido</div>${resumenPanelPrecio?`<div class="n">${e(resumenPanelPrecio)}</div>`:''}<hr><div class="n">o 12 cuotas de</div><div class="cuota">${precioDec(cuota)}/mes</div><div class="n">sin intereses · Cetelem</div>`:`<div class="p" style="font-size:20px">A consultar</div><div class="n">con nuestro técnico</div>`}
     </div>
   </div>
-  ${!conPaneles && m.img ? `<div class="kicker" style="margin-top:14px">${m.cat==='otros'?'Simulación de su puerta':'Su puerta'}</div>
-  <div style="display:grid;grid-template-columns:62mm 1fr;gap:18px;margin-top:8px;align-items:center">
-    <div style="background:#eef1ee;border:1px solid var(--borde);border-radius:14px;padding:12px;text-align:center"><img src="${m.img.startsWith('data:')?m.img:abs(m.img)}" style="max-height:60mm;max-width:100%"><div style="font-size:9.5px;color:var(--gris);margin-top:4px">Imagen orientativa</div></div>
+  ${!conPaneles && (m.img || (m.claves||[]).length) ? `<div class="kicker" style="margin-top:14px">${m.cat==='otros'?(m.img?'Simulación de su puerta':'Su trabajo a medida'):'Su puerta'}</div>
+  <div style="display:grid;grid-template-columns:${m.img?'62mm 1fr':'1fr'};gap:18px;margin-top:8px;align-items:center">
+    ${m.img?`<div style="background:#eef1ee;border:1px solid var(--borde);border-radius:14px;padding:12px;text-align:center"><img src="${m.img.startsWith('data:')?m.img:abs(m.img)}" style="max-height:60mm;max-width:100%"><div style="font-size:9.5px;color:var(--gris);margin-top:4px">Imagen orientativa</div></div>`:''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">${(m.claves||[]).map(([a,b])=>`<div style="background:var(--claro);border:1px solid var(--borde);border-radius:10px;padding:9px 11px"><b style="display:block;font-size:13px;color:var(--osc)">${e(a)}</b><span style="font-size:11px;color:var(--gris)">${e(b)}</span></div>`).join('')}</div>
   </div>` : ''}
   ${conPaneles?`<div class="kicker" style="margin-top:22px">Los paneles que ha elegido</div>
@@ -2045,11 +2089,11 @@ ${fichas}
 
 <!-- PÁGINA · TODO LO QUE INCLUYE -->
 <section class="hoja">
-  ${cabPag(`Su puerta ${e(m.nombre)} · Presupuesto ${e(num)}`)}
-  <h1>Todo lo que incluye su puerta</h1>
+  ${cabPag(`${m.cat==='otros'&&!m.img?'Su trabajo':'Su puerta'} ${e(m.nombre)} · Presupuesto ${e(num)}`)}
+  <h1>Todo lo que incluye ${m.cat==='otros'&&!m.img?'su trabajo':'su puerta'}</h1>
   <div class="sub">${total!==null?`Todo lo de esta página está incluido en su precio de ${precioDec(total)}. Sin extras ocultos.`:'Precio a confirmar por nuestro técnico.'}</div>
   <div class="g2">
-    <div class="card"><h3>Seguridad</h3><ul class="l">${li(seguridad.map(e))}</ul>
+    <div class="card"><h3>${m.cat==='otros'?'Qué incluye':'Seguridad'}</h3><ul class="l">${li(seguridad.map(e))}</ul>
       ${regalo?`<div class="regalo"><span class="gold">DE REGALO</span> &nbsp;<b>${e(regalo)}</b></div>`:''}</div>
     <div class="card"><h3>Acabados y carpintería</h3><ul class="l">${li(acabados)}</ul></div>
   </div>
