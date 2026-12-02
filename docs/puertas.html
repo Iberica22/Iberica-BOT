@@ -1881,6 +1881,8 @@ function generarPDF() {
   const tipo   = m.tipoTxt || TIPO_PUERTA[m.cat] || 'Puerta de seguridad';
   const cert   = specs.cert || m.nivel.split('—')[0].trim();
   const conPaneles = !sinPaneles();
+  // Trabajos que no son puertas (muebles, armarios, ventanas…) desde FactuSOL
+  const otroTrabajo = m.cat === 'otros' && !m.img;
   const opcionesSel      = [...opcionesActivas].map(id=>OPCIONES.find(o=>o.id===id)).filter(Boolean);
   const opcionesVisibles = opcionesSel.filter(o=>!o.ocultoPDF);
   const opcionesOcultas  = opcionesSel.filter(o=>o.ocultoPDF);
@@ -1920,7 +1922,9 @@ function generarPDF() {
     '<b>Tapajuntas</b> a juego con los paneles',
     '<b>Marco de acero</b> marrón o blanco',
   ] : [`<b>Acabado:</b> ${e(m.nivel)}`];
-  const servicio = ['Visita técnica gratuita de medición','Instalación por técnicos propios','Retirada y gestión de la puerta antigua','Terminaciones de carpintería','Limpieza de la zona de trabajo','3 años de garantía por escrito'];
+  const servicio = otroTrabajo
+    ? ['Visita técnica de medición','Fabricación a medida','Montaje e instalación por técnicos propios','Ajuste y nivelación final','Limpieza de la zona de trabajo','3 años de garantía legal']
+    : ['Visita técnica gratuita de medición','Instalación por técnicos propios','Retirada y gestión de la puerta antigua','Terminaciones de carpintería','Limpieza de la zona de trabajo','3 años de garantía por escrito'];
   const extrasFilas = opcionesVisibles.map(o=>[o.nombre, presuImportado ? 'Incluido' : o.precio!==null?formatPrecio(o.precio):'A consultar'])
     .concat(extrasManuales.map(x=>[x.concepto, presuImportado ? 'Incluido' : formatPrecio(x.importe)]));
   const lineasResumen = []
@@ -2095,14 +2099,14 @@ ${fichas}
   <div class="g2">
     <div class="card"><h3>${m.cat==='otros'?'Qué incluye':'Seguridad'}</h3><ul class="l">${li(seguridad.map(e))}</ul>
       ${regalo?`<div class="regalo"><span class="gold">DE REGALO</span> &nbsp;<b>${e(regalo)}</b></div>`:''}</div>
-    <div class="card"><h3>Acabados y carpintería</h3><ul class="l">${li(acabados)}</ul></div>
+    <div class="card"><h3>${otroTrabajo?'Materiales y acabado':'Acabados y carpintería'}</h3><ul class="l">${li(acabados)}</ul></div>
   </div>
   ${extrasFilas.length?`<div class="card claro" style="margin-bottom:16px"><h3>Extras elegidos</h3><ul class="l">${li(extrasFilas.map(([n,p])=>`<b>${e(n)}</b> — ${p}`))}</ul></div>`:''}
   <div class="card" style="margin-bottom:16px"><h3>Servicio incluido</h3><ul class="l cols2">${li(servicio)}</ul></div>
   ${total!==null?`<div class="resumen">
     <div>
       ${lineasResumen.map(([n,p])=>`<div class="fila"><span>${e(n)}</span><b>${p}</b></div>`).join('') || `<div class="fila"><span>${e(m.nombre)} con instalación</span><b>Incluido</b></div>`}
-      <div class="ref">Precio de referencia en el mercado: desde ${formatPrecio(precioRef)}</div>
+      ${otroTrabajo?'':`<div class="ref">Precio de referencia en el mercado: desde ${formatPrecio(precioRef)}</div>`}
       <div class="fin">o desde ${precioDec(cuota)}/mes en 12 cuotas sin intereses con Cetelem<br><span style="color:#cfd8d2">Sin cambiar de banco · Sin comisiones</span></div>
     </div>
     <div class="precio"><div class="k">SU PRECIO</div><div class="p">${precioDec(total)}</div><div class="n">IVA incluido · precio cerrado</div></div>
@@ -2114,7 +2118,9 @@ ${fichas}
   ${cabPag('Su tranquilidad, a una llamada')}
   <h1 style="margin-bottom:16px">¿Por qué Ibérica Seguridad?</h1>
   <div class="g3">
-    ${[['3 años de garantía total','Puerta e instalación, por escrito y sin letra pequeña.'],['Técnicos propios certificados','Instala nuestro equipo, no subcontratas.'],(m.cat==='otros'?['Fabricada a medida','Para su hueco exacto, tomamos las medidas en la visita.']:['Certificación europea',e(cert)+' según norma UNE-EN 1627.']),['Instaladores oficiales','De las firmas de referencia: FICHET, KIUSO y THT.'],['Postventa local en Almería','Respuesta rápida de quien le instaló la puerta.'],['Precio cerrado','Sin sorpresas: retirada de su puerta antigua incluida.']]
+    ${(otroTrabajo
+      ? [['3 años de garantía legal','Material e instalación, conforme a la normativa vigente.'],['Técnicos propios','Monta nuestro equipo, no subcontratas.'],['Hecho a medida','Para su espacio exacto: tomamos las medidas antes de fabricar.'],['Materiales de calidad','Materiales y herrajes de primeras marcas, pensados para durar.'],['Postventa local en Almería','Respuesta rápida de quien hizo el trabajo.'],['Precio cerrado','Sin sorpresas: el precio del presupuesto es el que paga.']]
+      : [['3 años de garantía total','Puerta e instalación, por escrito y sin letra pequeña.'],['Técnicos propios certificados','Instala nuestro equipo, no subcontratas.'],(m.cat==='otros'?['Fabricada a medida','Para su hueco exacto, tomamos las medidas en la visita.']:['Certificación europea',e(cert)+' según norma UNE-EN 1627.']),['Instaladores oficiales','De las firmas de referencia: FICHET, KIUSO y THT.'],['Postventa local en Almería','Respuesta rápida de quien le instaló la puerta.'],['Precio cerrado','Sin sorpresas: retirada de su puerta antigua incluida.']])
       .map(([t,d])=>`<div class="card claro"><div class="ic">✓</div><b class="t">${t}</b><div class="d">${d}</div></div>`).join('')}
   </div>
   <div class="card testi"><div><div class="stars">★★★★★</div><div style="font-style:italic;font-size:13px">“Llegaron puntuales, dejaron todo perfecto y el precio fue exactamente el del presupuesto. Sin sorpresas, sin excusas. Muy recomendables.”</div><div style="color:var(--gris);font-size:11px;margin-top:4px">— María J., Almería · Google Reviews</div></div>
@@ -2122,12 +2128,15 @@ ${fichas}
   <div class="kicker" style="color:var(--osc)">Condiciones del presupuesto</div>
   <div class="cond">
     <div><b>Forma de pago</b>50% al confirmar el pedido y 50% al término y conformidad de la instalación. Financiación Cetelem: 12 cuotas sin intereses.<br>Nº de cuenta: <b style="display:inline;color:var(--osc)">ES19 0128 0721 6705 0000 4967</b></div>
-    <div><b>Plazo</b>Fabricación e instalación en aproximadamente 8–10 semanas. Le confirmamos la fecha exacta al tramitar el pedido.</div>
-    <div><b>Medidas</b>Precio para medidas e instalación estándar, pendientes de verificar por nuestros técnicos en una visita gratuita. Una variación sustancial del diseño de los paneles puede modificar el precio final.</div>
+    ${otroTrabajo
+      ? `<div><b>Plazo</b>Le indicamos el plazo de fabricación e instalación al confirmar el pedido, según la carga de taller.</div>
+    <div><b>Medidas</b>Precio según las medidas del presupuesto, pendientes de verificar por nuestros técnicos. Si al medir cambia algo, le enviamos el presupuesto corregido antes de fabricar.</div>`
+      : `<div><b>Plazo</b>Fabricación e instalación en aproximadamente 8–10 semanas. Le confirmamos la fecha exacta al tramitar el pedido.</div>
+    <div><b>Medidas</b>Precio para medidas e instalación estándar, pendientes de verificar por nuestros técnicos en una visita gratuita. Una variación sustancial del diseño de los paneles puede modificar el precio final.</div>`}
     <div><b>No incluye</b>Acabados de pintura ni daños en pared, suelo, losa o parquet. Si lo necesita, le recomendamos profesionales de nuestra red.</div>
   </div>
   <div class="cta">
-    <h2>Confirme ahora y le reservamos su fecha de instalación</h2>
+    <h2>${otroTrabajo?'Confírmelo y le reservamos fecha de fabricación e instalación':'Confirme ahora y le reservamos su fecha de instalación'}</h2>
     <p>Precio garantizado hasta el ${fv}; después puede verse afectado por cambios de fábrica.<br>Preguntar no le compromete a nada: una llamada o un WhatsApp bastan.</p>
     <div class="g3"><div><div class="k2">TELÉFONO / WHATSAPP</div><div class="vv" style="font-size:17px">950 088 086</div></div><div><div class="k2">EMAIL</div><div class="vv">comercial@ibericaseguridad.com</div></div><div><div class="k2">EXPOSICIÓN</div><div class="vv">C/ San Leonardo 34, Almería</div></div></div>
   </div>
