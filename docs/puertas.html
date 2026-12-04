@@ -1635,7 +1635,7 @@ async function leerPdfFactusol(archivo) {
     if (r.cliente.telefono) document.getElementById('cliTelefono').value = r.cliente.telefono;
     document.getElementById('notasPresupuesto').value = r.descripcion.join(' · ');
     // Modelo: si se reconoce, se elige solo (cambiando a su pestaña)
-    const id = modeloDesdeTexto(r.descripcion.join(' '));
+    const id = servicioDesdeTexto(r.descripcion.join(' ').toLowerCase()) ? null : modeloDesdeTexto(r.descripcion.join(' '));
     const delCatalogo = id && MODELOS.find((x) => x.id === id);
     let m = delCatalogo;
     if (m) {
@@ -1654,10 +1654,10 @@ async function leerPdfFactusol(archivo) {
     actualizarTotal();
     out.innerHTML = `<div>✅ <b>Presupuesto ${escHtml(r.numero || 'sin número')}</b>${r.fecha ? ' · ' + escHtml(r.fecha) : ''} · <b>${precioDec(r.total)}</b> IVA incluido${r.validezDias ? ` · válido ${r.validezDias} días` : ''}</div>
       <div>Cliente: <b>${escHtml(r.cliente.nombre || '— (escríbelo abajo)')}</b></div>
-      <div>Modelo: ${delCatalogo ? `<b>${escHtml(m.nombre)}</b> (elegido solo; cámbialo si no es)` : `<b>${escHtml(m.nombre)}</b> · <span class="fs-aviso">no es del catálogo: se presenta como ${escHtml((m.tipoTxt||'trabajo a medida').toLowerCase())}${m.img ? ' con una simulación' : ''}</span>`}</div>
+      <div>Modelo: ${delCatalogo ? `<b>${escHtml(m.nombre)}</b> (elegido solo; cámbialo si no es)` : `<b>${escHtml(m.nombre)}</b> · <span class="fs-aviso">${m.servicio ? `trabajo de cerrajería: se presenta como ${escHtml(m.tipoTxt.toLowerCase())}, sin foto de puerta` : `no es del catálogo: se presenta como ${escHtml((m.tipoTxt||'trabajo a medida').toLowerCase())}${m.img ? ' con una simulación' : ''}`}</span>`}</div>
       ${delCatalogo ? '' : `<div style="display:flex;gap:14px;align-items:center;margin-top:6px">${m.img ? `<img src="${m.img}" style="height:120px;background:#fff;border-radius:8px;padding:6px">` : ''}<div>${(m.claves||[]).map(([a,b])=>`<div>${escHtml(a)}: <b>${escHtml(b)}</b></div>`).join('')}</div></div>`}
       <div class="fs-lineas">${escHtml(r.descripcion.join('\n') || '(sin descripción)')}</div>
-      <div style="margin-top:6px;opacity:.85">${delCatalogo ? 'Ahora elige los paneles (exterior e interior) según la descripción y pulsa «Generar PDF». Los paneles y extras salen como incluidos: el precio es el de FactuSOL.' : 'Revisa la simulación y pulsa «Generar PDF».'}</div>
+      <div style="margin-top:6px;opacity:.85">${delCatalogo ? 'Ahora elige los paneles (exterior e interior) según la descripción y pulsa «Generar PDF». Los paneles y extras salen como incluidos: el precio es el de FactuSOL.' : m.img ? 'Revisa la simulación y pulsa «Generar PDF».' : 'Revisa los datos y pulsa «Generar PDF».'}</div>
       <button onclick="quitarImportFS()">Quitar los datos de FactuSOL</button>`;
   } catch (e) {
     out.innerHTML = `<span class="fs-aviso">⚠️ No se pudo leer el PDF: ${escHtml(e.message || e)}</span>`;
@@ -1670,6 +1670,17 @@ async function leerPdfFactusol(archivo) {
 const capitaliza1 = (t) => { const x = String(t).toLowerCase().replace(/\s+/g, ' ').trim(); return x.charAt(0).toUpperCase() + x.slice(1); };
 const COLORES_SIM = [[/antracita|7016|gris oscuro/, '#3d4246', 'Gris antracita'], [/negr|9005/, '#232527', 'Negro'], [/gris|plata|9006/, '#9aa0a5', 'Gris'],
   [/sapel|nogal|madera/, '#7a3b22', 'Madera'], [/roble/, '#b98b57', 'Roble'], [/verde/, '#2f6b3a', 'Verde'], [/marr|bronce/, '#5b3a25', 'Marrón'], [/blanc|9010|9016|9003/, '#f5f5f2', 'Blanco']];
+// Trabajos de cerrajería (apertura, cambio de cerradura o bombín, reparación…):
+// no se fabrica nada, así que no llevan foto ni simulación de puerta.
+function servicioDesdeTexto(t) {
+  if (/suministro e instalaci[oó]n de (una |la )?(puerta|cancela)|fabricaci[oó]n de (una |la )?(puerta|cancela)/.test(t)) return null;
+  const obj = /cancela/.test(t) ? 'cancela' : /reja/.test(t) ? 'reja' : /persiana/.test(t) ? 'persiana' : /garaje|cochera|basculante|seccional/.test(t) ? 'puerta de garaje' : /caja fuerte/.test(t) ? 'caja fuerte' : 'puerta';
+  if (/\b(apertura|abrir)\s+(de\s+)?(la\s+|una\s+|el\s+)?(puerta|cancela|cerradura|caja|vivienda|local|garaje|cochera|reja|candado|persiana|veh)/.test(t) || /^\s*apertura\b/.test(t)) return `Apertura de ${obj}`;
+  if (/(sustituci[oó]n|cambio|reposici[oó]n)\s+de\s+(la\s+|el\s+)?(cerradura|cerrojo)/.test(t)) return 'Sustitución de cerradura';
+  if (/(sustituci[oó]n|cambio|reposici[oó]n)\s+de\s+(la\s+|el\s+)?(bomb[ií]n|bombillo|cilindro)/.test(t)) return 'Cambio de bombín';
+  if (/\b(reparaci[oó]n|arreglo|ajuste|reajuste|engrase)\b/.test(t)) return `Reparación de ${obj}`;
+  return null;
+}
 function interpretarDescripcion(lineas) {
   const txt = lineas.join(' ');
   const t = txt.toLowerCase();
@@ -1684,14 +1695,20 @@ function interpretarDescripcion(lineas) {
   // ¿Qué es? Puerta (se dibuja) u otro trabajo a medida (mueble, armario…)
   const mTipo = txt.match(/\b(PUERTA|CANCELA|MUEBLE|ARMARIO|VENTANA|MAMPARA|PERSIANA|CERRAMIENTO|REJA)S?\b\s*([^.:]*)/i);
   const tipoObj = mTipo ? mTipo[1].toLowerCase() : 'puerta';
-  const esPuerta = /puerta|cancela/.test(tipoObj) && !/mueble|armario/.test(t);
+  const servicio = servicioDesdeTexto(t);
+  const esPuerta = !servicio && /puerta|cancela/.test(tipoObj) && !/mueble|armario/.test(t);
   const nombre = mTipo ? capitaliza1(`${mTipo[1]} ${mTipo[2]}`.replace(/\b(compuest[oa] por|formad[oa] por)\b.*$/i, '').trim())
     : capitaliza1(lineas[0] || 'Puerta a medida');
-  const tipoTxt = esPuerta ? (tipoObj === 'cancela' ? 'Cancela a medida' : 'Puerta a medida') : capitaliza1(tipoObj) + ' a medida';
+  const tipoTxt = servicio ? 'Trabajo de cerrajería' : (esPuerta ? (tipoObj === 'cancela' ? 'Cancela a medida' : 'Puerta a medida') : capitaliza1(tipoObj) + ' a medida');
   const unidad = ancho && ancho < 30 ? 'm' : 'cm';
   const medidaTxt = ancho ? `${String(ancho).replace('.', ',')} × ${String(alto).replace('.', ',')} ${unidad}` : null;
   const acabado = (t.match(/\b(liso|lacad[oa]|anodizad[oa]|mate|brillo|texturad[oa]|imitaci[oó]n madera)\b/) || [])[1];
-  const claves = !esPuerta ? [
+  const claves = servicio ? [
+    ['Trabajo', servicio],
+    material && ['Material', capitaliza1(material)],
+    ['Realizado por', 'Técnicos propios'],
+    ['Precio', 'Cerrado, con IVA'],
+  ].filter(Boolean) : !esPuerta ? [
     material && ['Material', capitaliza1(material)],
     (col[2] || acabado) && ['Acabado', [col[2], acabado].filter(Boolean).join(' · ')],
     ['Fabricación', 'A medida de su espacio'],
@@ -1709,14 +1726,14 @@ function interpretarDescripcion(lineas) {
   // frase («Suministro e instalación de puerta de…»), que ya es el título.
   const juntas = [];
   for (const l0 of lineas) {
-    const l = l0.replace(/\belec?rico\b/gi, 'eléctrico').trim();
+    const l = l0.replace(/\belec?rico\b/gi, 'eléctrico').replace(/\belectric([oa])\b/gi, 'eléctric$1').trim();
     const prev = juntas[juntas.length - 1];
     if (prev && !/\.$/.test(prev) && (/\b(de|del|y|e|en|con|a|la|el|para|por)$/i.test(prev) || /^\S+$/.test(l))) juntas[juntas.length - 1] = prev + ' ' + l;
     else juntas.push(l);
   }
   const conceptos = juntas.map((x) => x.replace(/\s*\.$/, '').replace(/\s+\.\s+/g, '. ')).filter((x) => !/^suministro|^puerta de|compuest[oa] por:?$/i.test(x));
-  const incluye = conceptos.map(capitaliza1).concat(['Instalación por técnicos propios']);
-  return { nombre: capitaliza1(nombre), material, color: col[1], colorTxt: col[2], hojas, panel, ancho, alto, tirador, electrica, claves, incluye, medidaTxt, esPuerta, tipoTxt };
+  const incluye = conceptos.map(capitaliza1).concat([servicio ? 'Trabajo realizado por técnicos propios' : 'Instalación por técnicos propios']);
+  return { servicio, nombre: servicio ? (mTipo && !/^(PUERTA|CANCELA)$/i.test(mTipo[1]) ? capitaliza1(nombre) : servicio) : capitaliza1(nombre), material, color: col[1], colorTxt: col[2], hojas, panel, ancho, alto, tirador, electrica, claves, incluye, medidaTxt, esPuerta, tipoTxt };
 }
 function svgSimulacion(sp) {
   const ratio = sp.ancho && sp.alto ? Math.min(2.4, Math.max(0.35, sp.ancho / sp.alto)) : (sp.hojas === 2 ? 1.1 : 0.45);
@@ -1749,13 +1766,16 @@ function modeloAMedida(r) {
   const sp = interpretarDescripcion(r.descripcion);
   const m = {
     id: 'fs-medida', cat: 'otros', nombre: sp.nombre,
-    nivel: (sp.esPuerta ? [sp.material && capitaliza1(sp.material), sp.colorTxt, sp.hojas === 2 ? 'dos hojas' : null, sp.medidaTxt] : [sp.material && capitaliza1(sp.material), sp.colorTxt]).filter(Boolean).join(' · ') || 'Fabricado a medida',
+    servicio: !!sp.servicio,
+    nivel: sp.servicio ? (sp.incluye[0] && sp.incluye[0].toLowerCase() !== sp.servicio.toLowerCase() ? sp.incluye[0] : 'Cerrajería profesional') : (sp.esPuerta ? [sp.material && capitaliza1(sp.material), sp.colorTxt, sp.hojas === 2 ? 'dos hojas' : null, sp.medidaTxt] : [sp.material && capitaliza1(sp.material), sp.colorTxt]).filter(Boolean).join(' · ') || 'Fabricado a medida',
     precio: r.total, img: sp.esPuerta ? svgSimulacion(sp) : null, claves: sp.claves, incluye: sp.incluye, tipoTxt: sp.tipoTxt,
-    descripcion: sp.esPuerta
+    descripcion: sp.servicio
+      ? `${sp.servicio} por nuestro equipo propio de cerrajería, con el material indicado en el presupuesto y precio cerrado.`
+      : sp.esPuerta
       ? `${sp.nombre}, fabricada a medida para su hueco e instalada por nuestro equipo propio. Le enviamos esta simulación para que vea cómo quedará; las medidas exactas las confirmamos en la visita.`
       : `${sp.nombre}, fabricado a medida de su espacio e instalado por nuestro equipo propio, con materiales de primera calidad y acabado profesional.`,
   };
-  SPECS_MODELO[m.id] = { cert: 'Fabricada a medida' };
+  SPECS_MODELO[m.id] = { cert: sp.servicio ? 'Trabajo de cerrajería' : 'Fabricada a medida' };
   const i = MODELOS.findIndex((x) => x.id === m.id);
   if (i >= 0) MODELOS.splice(i, 1);
   MODELOS.push(m);
@@ -1883,6 +1903,7 @@ function generarPDF() {
   const conPaneles = !sinPaneles();
   // Trabajos que no son puertas (muebles, armarios, ventanas…) desde FactuSOL
   const otroTrabajo = m.cat === 'otros' && !m.img;
+  const esServ = otroTrabajo && !!m.servicio;
   const opcionesSel      = [...opcionesActivas].map(id=>OPCIONES.find(o=>o.id===id)).filter(Boolean);
   const opcionesVisibles = opcionesSel.filter(o=>!o.ocultoPDF);
   const opcionesOcultas  = opcionesSel.filter(o=>o.ocultoPDF);
@@ -1921,8 +1942,10 @@ function generarPDF() {
     `<b>Panel interior:</b> ${e(int.nombre)}${int.precio>0?` (+${formatPrecio(int.precio)})`:''}`,
     '<b>Tapajuntas</b> a juego con los paneles',
     '<b>Marco de acero</b> marrón o blanco',
-  ] : [`<b>Acabado:</b> ${e(m.nivel)}`];
-  const servicio = otroTrabajo
+  ] : esServ ? (m.claves||[]).filter(([a])=>a!=='Trabajo').map(([a,b])=>`<b>${e(a)}:</b> ${e(b)}`) : [`<b>Acabado:</b> ${e(m.nivel)}`];
+  const servicio = esServ
+    ? ['Desplazamiento a su domicilio','Trabajo realizado por técnicos propios','Material indicado en el presupuesto','Comprobación del cierre al terminar','Limpieza de la zona de trabajo','Garantía del trabajo y del material']
+    : otroTrabajo
     ? ['Visita técnica de medición','Fabricación a medida','Montaje e instalación por técnicos propios','Ajuste y nivelación final','Limpieza de la zona de trabajo','3 años de garantía legal']
     : ['Visita técnica gratuita de medición','Instalación por técnicos propios','Retirada y gestión de la puerta antigua','Terminaciones de carpintería','Limpieza de la zona de trabajo','3 años de garantía por escrito'];
   const extrasFilas = opcionesVisibles.map(o=>[o.nombre, presuImportado ? 'Incluido' : o.precio!==null?formatPrecio(o.precio):'A consultar'])
@@ -2063,10 +2086,10 @@ function generarPDF() {
     </div>
     <div class="precio">
       <div class="k">SU PRECIO</div>
-      ${total!==null?`<div class="p">${precioDec(total)}</div><div class="iva">IVA incluido</div>${resumenPanelPrecio?`<div class="n">${e(resumenPanelPrecio)}</div>`:''}<hr><div class="n">o 12 cuotas de</div><div class="cuota">${precioDec(cuota)}/mes</div><div class="n">sin intereses · Cetelem</div>`:`<div class="p" style="font-size:20px">A consultar</div><div class="n">con nuestro técnico</div>`}
+      ${total!==null?`<div class="p">${precioDec(total)}</div><div class="iva">IVA incluido</div>${resumenPanelPrecio?`<div class="n">${e(resumenPanelPrecio)}</div>`:''}${esServ?'':`<hr><div class="n">o 12 cuotas de</div><div class="cuota">${precioDec(cuota)}/mes</div><div class="n">sin intereses · Cetelem</div>`}`:`<div class="p" style="font-size:20px">A consultar</div><div class="n">con nuestro técnico</div>`}
     </div>
   </div>
-  ${!conPaneles && (m.img || (m.claves||[]).length) ? `<div class="kicker" style="margin-top:14px">${m.cat==='otros'?(m.img?'Simulación de su puerta':'Su trabajo a medida'):'Su puerta'}</div>
+  ${!conPaneles && (m.img || (m.claves||[]).length) ? `<div class="kicker" style="margin-top:14px">${m.cat==='otros'?(m.img?'Simulación de su puerta':m.servicio?'Su trabajo':'Su trabajo a medida'):'Su puerta'}</div>
   <div style="display:grid;grid-template-columns:${m.img?'62mm 1fr':'1fr'};gap:18px;margin-top:8px;align-items:center">
     ${m.img?`<div style="background:#eef1ee;border:1px solid var(--borde);border-radius:14px;padding:12px;text-align:center"><img src="${m.img.startsWith('data:')?m.img:abs(m.img)}" style="max-height:60mm;max-width:100%"><div style="font-size:9.5px;color:var(--gris);margin-top:4px">Imagen orientativa</div></div>`:''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">${(m.claves||[]).map(([a,b])=>`<div style="background:var(--claro);border:1px solid var(--borde);border-radius:10px;padding:9px 11px"><b style="display:block;font-size:13px;color:var(--osc)">${e(a)}</b><span style="font-size:11px;color:var(--gris)">${e(b)}</span></div>`).join('')}</div>
@@ -2099,15 +2122,15 @@ ${fichas}
   <div class="g2">
     <div class="card"><h3>${m.cat==='otros'?'Qué incluye':'Seguridad'}</h3><ul class="l">${li(seguridad.map(e))}</ul>
       ${regalo?`<div class="regalo"><span class="gold">DE REGALO</span> &nbsp;<b>${e(regalo)}</b></div>`:''}</div>
-    <div class="card"><h3>${otroTrabajo?'Materiales y acabado':'Acabados y carpintería'}</h3><ul class="l">${li(acabados)}</ul></div>
+    <div class="card"><h3>${esServ?'Detalle del trabajo':otroTrabajo?'Materiales y acabado':'Acabados y carpintería'}</h3><ul class="l">${li(acabados)}</ul></div>
   </div>
   ${extrasFilas.length?`<div class="card claro" style="margin-bottom:16px"><h3>Extras elegidos</h3><ul class="l">${li(extrasFilas.map(([n,p])=>`<b>${e(n)}</b> — ${p}`))}</ul></div>`:''}
   <div class="card" style="margin-bottom:16px"><h3>Servicio incluido</h3><ul class="l cols2">${li(servicio)}</ul></div>
   ${total!==null?`<div class="resumen">
     <div>
-      ${lineasResumen.map(([n,p])=>`<div class="fila"><span>${e(n)}</span><b>${p}</b></div>`).join('') || `<div class="fila"><span>${e(m.nombre)} con instalación</span><b>Incluido</b></div>`}
+      ${lineasResumen.map(([n,p])=>`<div class="fila"><span>${e(n)}</span><b>${p}</b></div>`).join('') || `<div class="fila"><span>${e(m.nombre)}${esServ?'':' con instalación'}</span><b>Incluido</b></div>`}
       ${otroTrabajo?'':`<div class="ref">Precio de referencia en el mercado: desde ${formatPrecio(precioRef)}</div>`}
-      <div class="fin">o desde ${precioDec(cuota)}/mes en 12 cuotas sin intereses con Cetelem<br><span style="color:#cfd8d2">Sin cambiar de banco · Sin comisiones</span></div>
+      ${esServ?'':`<div class="fin">o desde ${precioDec(cuota)}/mes en 12 cuotas sin intereses con Cetelem<br><span style="color:#cfd8d2">Sin cambiar de banco · Sin comisiones</span></div>`}
     </div>
     <div class="precio"><div class="k">SU PRECIO</div><div class="p">${precioDec(total)}</div><div class="n">IVA incluido · precio cerrado</div></div>
   </div>`:''}
@@ -2118,7 +2141,9 @@ ${fichas}
   ${cabPag('Su tranquilidad, a una llamada')}
   <h1 style="margin-bottom:16px">¿Por qué Ibérica Seguridad?</h1>
   <div class="g3">
-    ${(otroTrabajo
+    ${(esServ
+      ? [['Técnicos propios','Lo hace nuestro equipo, no subcontratas.'],['Cerrajería en Almería','Conocemos las cerraduras y puertas de la zona.'],['Material de calidad','Cerraduras y herrajes de primeras marcas.'],['Postventa local','Si algo falla, vuelve quien hizo el trabajo.'],['Precio cerrado','Sin sorpresas: el precio del presupuesto es el que paga.'],['Urgencias 24 horas','En el 950 088 086, todos los días.']]
+      : otroTrabajo
       ? [['3 años de garantía legal','Material e instalación, conforme a la normativa vigente.'],['Técnicos propios','Monta nuestro equipo, no subcontratas.'],['Hecho a medida','Para su espacio exacto: tomamos las medidas antes de fabricar.'],['Materiales de calidad','Materiales y herrajes de primeras marcas, pensados para durar.'],['Postventa local en Almería','Respuesta rápida de quien hizo el trabajo.'],['Precio cerrado','Sin sorpresas: el precio del presupuesto es el que paga.']]
       : [['3 años de garantía total','Puerta e instalación, por escrito y sin letra pequeña.'],['Técnicos propios certificados','Instala nuestro equipo, no subcontratas.'],(m.cat==='otros'?['Fabricada a medida','Para su hueco exacto, tomamos las medidas en la visita.']:['Certificación europea',e(cert)+' según norma UNE-EN 1627.']),['Instaladores oficiales','De las firmas de referencia: FICHET, KIUSO y THT.'],['Postventa local en Almería','Respuesta rápida de quien le instaló la puerta.'],['Precio cerrado','Sin sorpresas: retirada de su puerta antigua incluida.']])
       .map(([t,d])=>`<div class="card claro"><div class="ic">✓</div><b class="t">${t}</b><div class="d">${d}</div></div>`).join('')}
@@ -2127,8 +2152,11 @@ ${fichas}
     <div><div class="nota">4,8</div><div style="text-align:center;color:var(--gris);font-size:11px">sobre 5 en Google<br><b style="color:var(--osc)">+1.000 instalaciones</b></div></div></div>
   <div class="kicker" style="color:var(--osc)">Condiciones del presupuesto</div>
   <div class="cond">
-    <div><b>Forma de pago</b>50% al confirmar el pedido y 50% al término y conformidad de la instalación. Financiación Cetelem: 12 cuotas sin intereses.<br>Nº de cuenta: <b style="display:inline;color:var(--osc)">ES19 0128 0721 6705 0000 4967</b></div>
-    ${otroTrabajo
+    ${esServ?`<div><b>Forma de pago</b>Al terminar el trabajo.<br>Nº de cuenta: <b style="display:inline;color:var(--osc)">ES19 0128 0721 6705 0000 4967</b></div>`:`<div><b>Forma de pago</b>50% al confirmar el pedido y 50% al término y conformidad de la instalación. Financiación Cetelem: 12 cuotas sin intereses.<br>Nº de cuenta: <b style="display:inline;color:var(--osc)">ES19 0128 0721 6705 0000 4967</b></div>`}
+    ${esServ
+      ? `<div><b>Fecha</b>Le damos fecha para el trabajo en cuanto lo confirme.</div>
+    <div><b>Alcance</b>Precio para el trabajo descrito. Si al llegar el técnico ve algo distinto, se lo explica y le confirma el precio antes de empezar.</div>`
+      : otroTrabajo
       ? `<div><b>Plazo</b>Le indicamos el plazo de fabricación e instalación al confirmar el pedido, según la carga de taller.</div>
     <div><b>Medidas</b>Precio según las medidas del presupuesto, pendientes de verificar por nuestros técnicos. Si al medir cambia algo, le enviamos el presupuesto corregido antes de fabricar.</div>`
       : `<div><b>Plazo</b>Fabricación e instalación en aproximadamente 8–10 semanas. Le confirmamos la fecha exacta al tramitar el pedido.</div>
@@ -2136,7 +2164,7 @@ ${fichas}
     <div><b>No incluye</b>Acabados de pintura ni daños en pared, suelo, losa o parquet. Si lo necesita, le recomendamos profesionales de nuestra red.</div>
   </div>
   <div class="cta">
-    <h2>${otroTrabajo?'Confírmelo y le reservamos fecha de fabricación e instalación':'Confirme ahora y le reservamos su fecha de instalación'}</h2>
+    <h2>${esServ?'Confírmelo y le damos fecha para el trabajo':otroTrabajo?'Confírmelo y le reservamos fecha de fabricación e instalación':'Confirme ahora y le reservamos su fecha de instalación'}</h2>
     <p>Precio garantizado hasta el ${fv}; después puede verse afectado por cambios de fábrica.<br>Preguntar no le compromete a nada: una llamada o un WhatsApp bastan.</p>
     <div class="g3"><div><div class="k2">TELÉFONO / WHATSAPP</div><div class="vv" style="font-size:17px">950 088 086</div></div><div><div class="k2">EMAIL</div><div class="vv">comercial@ibericaseguridad.com</div></div><div><div class="k2">EXPOSICIÓN</div><div class="vv">C/ San Leonardo 34, Almería</div></div></div>
   </div>
