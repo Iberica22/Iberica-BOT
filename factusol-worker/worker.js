@@ -182,7 +182,9 @@ export default {
 
       // Endpoint MCP de solo lectura para el asistente (Ron). Clave: ASISTENTE_KEY en «X-Clave».
       if (url.pathname === '/mcp') {
-        if (!env.ASISTENTE_KEY || request.headers.get('X-Clave') !== env.ASISTENTE_KEY) {
+        // La clave vale en «X-Clave» o como «Authorization: Bearer <clave>»
+        const claveMcp = request.headers.get('X-Clave') || (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+        if (!env.ASISTENTE_KEY || claveMcp !== env.ASISTENTE_KEY) {
           return json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'No autorizado' } }, 401, cors);
         }
         if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST', ...cors } });
