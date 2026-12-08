@@ -38,8 +38,8 @@
  *   OFICINA_KEY    → clave de la oficina para grabar presupuestos (POST /presupuesto).
  *                    Si está definida, sin ella no se graba nada. Las páginas la
  *                    piden una vez y la recuerdan en ese ordenador.
- *   ASISTENTE_KEY  → clave del asistente personal: vale para /importe, /nocom,
- *                    /presupuesto y GET /consulta (SELECT de solo lectura).
+ *   ASISTENTE_KEY  → clave del asistente personal (Ron): SOLO LECTURA. Vale para
+ *                    GET /importe, GET /nocom y GET /consulta (SELECT). Nunca graba.
  *
  * La clave va en la cabecera «X-Clave» o en el parámetro «k».
  */
@@ -200,8 +200,8 @@ export default {
       }
 
       if (url.pathname === '/presupuesto' && request.method === 'POST') {
-        // Grabar en FACTUSOL exige la clave de la oficina (o la del asistente)
-        if ((env.OFICINA_KEY || env.ASISTENTE_KEY) && !claveValida('OFICINA_KEY', 'ASISTENTE_KEY')) {
+        // Grabar en FACTUSOL exige la clave de la oficina (la del asistente no vale)
+        if (env.OFICINA_KEY && !claveValida('OFICINA_KEY')) {
           return json({ ok: false, error: 'Clave de oficina incorrecta', pideClave: true }, 403, cors);
         }
         const datos = await request.json();
