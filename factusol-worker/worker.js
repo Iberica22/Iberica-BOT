@@ -39,7 +39,7 @@
  *                    Si está definida, sin ella no se graba nada. Las páginas la
  *                    piden una vez y la recuerdan en ese ordenador.
  *   ASISTENTE_KEY  → clave del asistente (Ron): SOLO vale para el endpoint MCP
- *                    POST /mcp, de solo lectura. Nunca graba ni ve datos de clientes.
+ *                    POST /mcp, de solo lectura. Nunca graba; las consultas comerciales están acotadas.
  *
  * La clave va en la cabecera «X-Clave» (o en el parámetro «k» en las rutas de Marta).
  *
@@ -292,6 +292,74 @@ const MCP_HERRAMIENTAS = [{
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }];
 
+const TABLAS_MCP = Object.freeze({
+  F_CLI:'Clientes', F_PRO:'Proveedores', F_ART:'Artículos', F_STO:'Existencias',
+  F_PRE:'Presupuestos', F_LPS:'Líneas de presupuestos', F_LTA:'Tarifas',
+  F_FAC:'Facturas emitidas', F_LFA:'Líneas de facturas emitidas',
+  F_FRE:'Facturas recibidas (comprobar estructura)', F_LFR:'Líneas de facturas recibidas (comprobar estructura)',
+  F_FPR:'Facturas recibidas (variante: comprobar estructura)', F_LFP:'Líneas de facturas recibidas (variante: comprobar estructura)',
+  F_PPR:'Pedidos a proveedores (comprobar estructura)', F_LPP:'Líneas de pedidos a proveedores (comprobar estructura)',
+  F_ENT:'Entradas de compras (comprobar estructura)', F_LEN:'Líneas de entradas de compras (comprobar estructura)',
+});
+const ANOTACIONES_LECTURA = { readOnlyHint:true, destructiveHint:false,idempotentHint:true,openWorldHint:false };
+const TABLA_MCP = {type:'string',enum:Object.keys(TABLAS_MCP)};
+const EJERCICIO_MCP = {type:'string',pattern:'^20[0-9]{2}$'};
+const COLUMNA_MCP = {type:'string',pattern:'^[A-Z][A-Z0-9_]{1,39}$'};
+MCP_HERRAMIENTAS.push(
+  {name:'campos_factusol',title:'Campos de una tabla comercial',description:'Verifica una tabla comercial de Ibérica para un ejercicio. Devuelve nombres de columnas, nunca valores de registros. Algunos nombres candidatos dependen de la versión.',inputSchema:{type:'object',additionalProperties:false,required:['tabla','ejercicio'],properties:{tabla:TABLA_MCP,ejercicio:EJERCICIO_MCP}},annotations:ANOTACIONES_LECTURA},
+  {name:'leer_factusol',title:'Consultar registros comerciales',description:'Consulta una tabla comercial con columnas concretas y filtros. No acepta SQL libre. Si no conoces las columnas, verifica con campos_factusol. Devuelve hasta 50 registros; usa solo los campos necesarios. Coincidencia contiene admite texto literal.',inputSchema:{type:'object',additionalProperties:false,required:['tabla','ejercicio','columnas','filtros'],properties:{
+    tabla:TABLA_MCP,ejercicio:EJERCICIO_MCP,columnas:{type:'array',minItems:1,maxItems:15,items:COLUMNA_MCP},limite:{type:'integer',minimum:1,maximum:50},
+    filtros:{type:'array',minItems:1,maxItems:4,items:{type:'object',additionalProperties:false,required:['campo','op','valor'],properties:{campo:COLUMNA_MCP,op:{type:'string',enum:['igual','contiene','desde','hasta']},valor:{type:['string','number']}}}},
+    ordenar:{type:'object',additionalProperties:false,required:['campo','direccion'],properties:{campo:COLUMNA_MCP,direccion:{type:'string',enum:['asc','desc']}}}
+  }},annotations:ANOTACIONES_LECTURA}
+);
+const soloClavesMcp = (o,k) => o && typeof o==='object' && !Array.isArray(o) && Object.keys(o).every(x=>k.includes(x));
+function columnaConsultaMcp(c) {
+  if(typeof c!=='string'||!/^[A-Z][A-Z0-9_]{1,39}$/.test(c)||/(CLAVE|PASS|TOKEN|SECRETO|IBAN|BIC|CCC|SWIFT|CONTRAS)/.test(c)) throw Error('Columna no admitida');
+  return c;
+}
+function valorConsultaMcp(f) {
+  if(typeof f.valor==='number' && f.op!=='contiene' && Number.isFinite(f.valor) && Math.abs(f.valor)<1e12 && /^-?\d+(?:\.\d+)?$/.test(String(f.valor)))return String(f.valor);
+  if(typeof f.valor!=='string'||!f.valor.trim()||f.valor.length>100||!/^[\p{L}\p{M}\p{N} .@/()+,:-]+$/u.test(f.valor))throw Error('Valor no admitido');
+  return "'" + (f.op==='contiene' ? '%' + f.valor.trim() + '%' : f.valor.trim()) + "'";
+}
+function prepararLecturaMcp(nombre,a) {
+  if(!soloClavesMcp(a,nombre==='campos_factusol'?['tabla','ejercicio']:['tabla','ejercicio','columnas','filtros','limite','ordenar'])||
+     typeof a.tabla!=='string'||!Object.hasOwn(TABLAS_MCP,a.tabla)||typeof a.ejercicio!=='string'||!/^20\d{2}$/.test(a.ejercicio))throw Error('Tabla o ejercicio no admitidos');
+  if(nombre==='campos_factusol')return {sql:'SELECT TOP 1 * FROM '+a.tabla,soloCampos:true};
+  const limite=a.limite??20;
+  if(!Number.isInteger(limite)||limite<1||limite>50||!Array.isArray(a.columnas)||a.columnas.length<1||a.columnas.length>15||
+     !Array.isArray(a.filtros)||a.filtros.length<1||a.filtros.length>4)throw Error('Selección o filtros no admitidos');
+  const columnas=[...new Set(a.columnas.map(columnaConsultaMcp))];
+  const op={igual:'=',contiene:'LIKE',desde:'>=',hasta:'<='};
+  const condiciones=a.filtros.map(f=>{
+    if(!soloClavesMcp(f,['campo','op','valor'])||typeof f.op!=='string'||!Object.hasOwn(op,f.op))throw Error('Filtro no admitido');
+    return [columnaConsultaMcp(f.campo),op[f.op],valorConsultaMcp(f)].join(' ');
+  });
+  let orden='';
+  if(a.ordenar!==undefined){
+    if(!soloClavesMcp(a.ordenar,['campo','direccion'])||!['asc','desc'].includes(a.ordenar.direccion))throw Error('Orden no admitido');
+    orden=' ORDER BY '+columnaConsultaMcp(a.ordenar.campo)+' '+a.ordenar.direccion.toUpperCase();
+  }
+  return {sql:'SELECT TOP '+limite+' '+columnas.join(', ')+' FROM '+a.tabla+' WHERE '+condiciones.join(' AND ')+orden,columnas,limite};
+}
+async function atenderLecturaMcp(env,nombre,a,ok,err) {
+  let q;
+  try { q=prepararLecturaMcp(nombre,a); } catch { return err(-32602,'Tabla, columnas, filtros o ejercicio no admitidos'); }
+  try {
+    const token=await autenticar(env);
+    const filas=await consultaEjercicio(env,token,q.sql,a.ejercicio);
+    const base={ok:true,tabla:a.tabla,ejercicio:a.ejercicio};
+    const datos=q.soloCampos
+      ? {...base,columnas:Object.keys(filas[0]??{}).filter(c=>{try{return Boolean(columnaConsultaMcp(c));}catch{return false;}}), sin_filas:filas.length===0}
+      : {...base,filas:filas.slice(0,q.limite).map(f=>Object.fromEntries(q.columnas.map(c=>[c,typeof f[c]==='string'?f[c].slice(0,512):typeof f[c]==='number'||typeof f[c]==='boolean'?f[c]:null])))};
+    return ok({content:[{type:'text',text:JSON.stringify(datos)}],structuredContent:datos});
+  } catch {
+    return ok({content:[{type:'text',text:'FactuSOL no pudo devolver esta tabla o estos campos en el ejercicio solicitado.'}],isError:true});
+  }
+}
+
+
 async function atenderMcp(env, m) {
   if (!m || m.jsonrpc !== '2.0' || typeof m.method !== 'string') {
     return { jsonrpc: '2.0', id: m?.id ?? null, error: { code: -32600, message: 'Petición no válida' } };
@@ -305,13 +373,14 @@ async function atenderMcp(env, m) {
         protocolVersion: typeof m.params?.protocolVersion === 'string' ? m.params.protocolVersion : '2025-06-18',
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'factusol-iberica', title: 'FactuSOL Ibérica (solo lectura)', version: '1.0.0' },
-        instructions: 'Acceso de solo lectura a FactuSOL de Ibérica Seguridad. Solo consulta importes de presupuestos.',
+        instructions: 'Acceso de solo lectura a FactuSOL de Ibérica Seguridad. Consulta tablas comerciales autorizadas con filtros y columnas concretas, sin SQL libre ni escritura.',
       });
     case 'ping':
       return ok({});
     case 'tools/list':
       return ok({ tools: MCP_HERRAMIENTAS });
     case 'tools/call': {
+      if (['campos_factusol','leer_factusol'].includes(m.params?.name)) return atenderLecturaMcp(env,m.params.name,m.params.arguments,ok,err);
       if (m.params?.name !== 'importe_presupuesto') return err(-32602, 'Herramienta desconocida');
       const a = m.params?.arguments || {};
       try {
