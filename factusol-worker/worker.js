@@ -35,6 +35,13 @@
  *   ALLOWED_ORIGIN → origen CORS permitido (defecto https://iberica22.github.io)
  *   DIAG_KEY       → si se define, habilita GET /diag?k=<clave>
  *   MARTA_KEY      → clave de Marta para GET /nocom y GET /importe (si no está, vale DIAG_KEY)
+ *   OFICINA_KEY    → clave de la oficina para grabar presupuestos (POST /presupuesto).
+ *                    Si está definida, sin ella no se graba nada. Las páginas la
+ *                    piden una vez y la recuerdan en ese ordenador.
+ *   ASISTENTE_KEY  → clave del asistente personal: vale para /importe, /nocom,
+ *                    /presupuesto y GET /consulta (SELECT de solo lectura).
+ *
+ * La clave va en la cabecera «X-Clave» o en el parámetro «k».
  */
 
 const DELSOL_BASE = 'https://api.sdelsol.com';
@@ -53,12 +60,15 @@ export default {
     const cors = {
       'Access-Control-Allow-Origin': origin,
       'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Clave',
     };
 
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
     const url = new URL(request.url);
+    // Clave recibida (cabecera X-Clave o ?k=) y comprobación contra las válidas
+    const claveRecibida = request.headers.get('X-Clave') || url.searchParams.get('k') || '';
+    const claveValida = (...nombres) => nombres.some((n) => env[n] && claveRecibida === env[n]);
 
     try {
       if (url.pathname === '/ping') {
@@ -135,8 +145,7 @@ export default {
       // antes de mandar la T7). /nocom?tels=600111222,611222333&k=<clave>
       // Clave: MARTA_KEY (o DIAG_KEY). Se busca «NOCOM» en toda la ficha.
       if (url.pathname === '/nocom') {
-        const clave = env.MARTA_KEY || env.DIAG_KEY;
-        if (!clave || url.searchParams.get('k') !== clave) {
+        if (!claveValida(env.MARTA_KEY ? 'MARTA_KEY' : 'DIAG_KEY', 'ASISTENTE_KEY')) {
           return json({ ok: false, error: 'Clave incorrecta' }, 403, cors);
         }
         const tels = String(url.searchParams.get('tels') || '').split(',').map((t) => soloDigitos(t).slice(-9)).filter((t) => t.length === 9).slice(0, 100);
@@ -161,8 +170,7 @@ export default {
       // Total de un presupuesto (para el seguimiento de Marta):
       // GET /importe?serie=6&numero=260144&k=<MARTA_KEY>
       if (url.pathname === '/importe') {
-        const clave = env.MARTA_KEY || env.DIAG_KEY;
-        if (!clave || url.searchParams.get('k') !== clave) {
+        if (!claveValida(env.MARTA_KEY ? 'MARTA_KEY' : 'DIAG_KEY', 'ASISTENTE_KEY')) {
           return json({ ok: false, error: 'Clave incorrecta' }, 403, cors);
         }
         const serie = parseInt(url.searchParams.get('serie'), 10);
@@ -177,13 +185,31 @@ export default {
         return json({ ok: true, serie, numero, ejercicio, total: Number(r[0].TOTPRE), fecha: r[0].FECPRE }, 200, cors);
       }
 
+      // Consulta libre de solo lectura para el asistente personal:
+      // GET /consulta?sql=SELECT ...&ejercicio=2026 (cabecera X-Clave)
+      if (url.pathname === '/consulta') {
+        if (!claveValida('ASISTENTE_KEY')) return json({ ok: false, error: 'Clave incorrecta' }, 403, cors);
+        const sql = String(url.searchParams.get('sql') || '').trim();
+        if (!/^select\s/i.test(sql) || /;|\b(insert|update|delete|drop|alter|create|exec|merge|truncate)\b/i.test(sql)) {
+          return json({ ok: false, error: 'Solo se permite una consulta SELECT' }, 400, cors);
+        }
+        const ejercicio = /^\d{4}$/.test(url.searchParams.get('ejercicio') || '') ? url.searchParams.get('ejercicio') : ejercicioActual();
+        const token = await autenticar(env);
+        const filasRes = await consultaEjercicio(env, token, sql, ejercicio);
+        return json({ ok: true, ejercicio, total: filasRes.length, filas: filasRes.slice(0, 2000) }, 200, cors);
+      }
+
       if (url.pathname === '/presupuesto' && request.method === 'POST') {
+        // Grabar en FACTUSOL exige la clave de la oficina (o la del asistente)
+        if ((env.OFICINA_KEY || env.ASISTENTE_KEY) && !claveValida('OFICINA_KEY', 'ASISTENTE_KEY')) {
+          return json({ ok: false, error: 'Clave de oficina incorrecta', pideClave: true }, 403, cors);
+        }
         const datos = await request.json();
         const resultado = await grabarPresupuesto(env, datos);
         return json({ ok: true, ...resultado }, 200, cors);
       }
 
-      return json({ ok: false, error: 'Ruta no válida. Usa POST /presupuesto, GET /tarifa o GET /ping' }, 404, cors);
+      return json({ ok: false, error: 'Ruta no válida. Usa POST /presupuesto, GET /tarifa, GET /importe, GET /nocom, GET /consulta o GET /ping' }, 404, cors);
     } catch (err) {
       return json({ ok: false, error: String(err.message || err) }, 500, cors);
     }

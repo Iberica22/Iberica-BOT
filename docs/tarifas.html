@@ -934,6 +934,27 @@ function payloadFactusol() {
   return { origen: 'tarifas', cliente: datosCliente(), lineas, notas: '' };
 }
 
+// Clave de la oficina para grabar en FACTUSOL: se pide una vez y se recuerda en este ordenador
+function claveOficina(otraVez) {
+  let c = '';
+  try { if (otraVez) localStorage.removeItem('iberica_clave_oficina'); c = localStorage.getItem('iberica_clave_oficina') || ''; } catch (_) {}
+  if (!c) {
+    c = (prompt(otraVez ? 'La clave no es correcta. Escribe la clave de oficina para grabar en FACTUSOL:' : 'Escribe la clave de oficina para grabar en FACTUSOL (solo se pide una vez en este ordenador):') || '').trim();
+    try { if (c) localStorage.setItem('iberica_clave_oficina', c); } catch (_) {}
+  }
+  return c;
+}
+async function enviarAFactusol(payload) {
+  for (let intento = 0; intento < 2; intento++) {
+    const res = await fetch(FACTUSOL_WEBHOOK_URL + '/presupuesto', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Clave': claveOficina(intento > 0) }, body: JSON.stringify(payload),
+    });
+    const j = await res.json();
+    if (!(res.status === 403 && j.pideClave)) return j;
+  }
+  return { ok: false, error: 'Clave de oficina incorrecta' };
+}
+
 async function guardarFactusol() {
   if (!FACTUSOL_WEBHOOK_URL) return;
   if (numUnidades() === 0) { alert('El presupuesto está vacío.'); return; }
@@ -944,10 +965,7 @@ async function guardarFactusol() {
   const btn = document.getElementById('btnFS');
   btn.disabled = true; st.className = 'fs-status'; st.textContent = 'Grabando en FACTUSOL…';
   try {
-    const res = await fetch(FACTUSOL_WEBHOOK_URL + '/presupuesto', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-    });
-    const j = await res.json();
+    const j = await enviarAFactusol(payload);
     if (!j.ok) throw new Error(j.error || 'Error desconocido');
     presuFactusol = { firma: JSON.stringify(payload), numeroFormateado: j.numeroFormateado };
     st.className = 'fs-status ok';
