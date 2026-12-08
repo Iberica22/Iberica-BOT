@@ -38,10 +38,13 @@
  *   OFICINA_KEY    → clave de la oficina para grabar presupuestos (POST /presupuesto).
  *                    Si está definida, sin ella no se graba nada. Las páginas la
  *                    piden una vez y la recuerdan en ese ordenador.
- *   ASISTENTE_KEY  → clave del asistente personal (Ron): SOLO LECTURA. Vale para
- *                    GET /importe, GET /nocom y GET /consulta (SELECT). Nunca graba.
+ *   ASISTENTE_KEY  → clave del asistente (Ron): SOLO vale para el endpoint MCP
+ *                    POST /mcp, de solo lectura. Nunca graba ni ve datos de clientes.
  *
- * La clave va en la cabecera «X-Clave» o en el parámetro «k».
+ * La clave va en la cabecera «X-Clave» (o en el parámetro «k» en las rutas de Marta).
+ *
+ * MCP (POST /mcp, JSON-RPC por HTTP): herramienta «importe_presupuesto»
+ * (serie, número) → total con IVA y fecha. Sin SQL libre ni datos de clientes.
  */
 
 const DELSOL_BASE = 'https://api.sdelsol.com';
@@ -60,7 +63,7 @@ export default {
     const cors = {
       'Access-Control-Allow-Origin': origin,
       'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Clave',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Clave, Mcp-Session-Id, Mcp-Protocol-Version',
     };
 
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -145,7 +148,7 @@ export default {
       // antes de mandar la T7). /nocom?tels=600111222,611222333&k=<clave>
       // Clave: MARTA_KEY (o DIAG_KEY). Se busca «NOCOM» en toda la ficha.
       if (url.pathname === '/nocom') {
-        if (!claveValida(env.MARTA_KEY ? 'MARTA_KEY' : 'DIAG_KEY', 'ASISTENTE_KEY')) {
+        if (!claveValida(env.MARTA_KEY ? 'MARTA_KEY' : 'DIAG_KEY')) {
           return json({ ok: false, error: 'Clave incorrecta' }, 403, cors);
         }
         const tels = String(url.searchParams.get('tels') || '').split(',').map((t) => soloDigitos(t).slice(-9)).filter((t) => t.length === 9).slice(0, 100);
@@ -170,33 +173,26 @@ export default {
       // Total de un presupuesto (para el seguimiento de Marta):
       // GET /importe?serie=6&numero=260144&k=<MARTA_KEY>
       if (url.pathname === '/importe') {
-        if (!claveValida(env.MARTA_KEY ? 'MARTA_KEY' : 'DIAG_KEY', 'ASISTENTE_KEY')) {
+        if (!claveValida(env.MARTA_KEY ? 'MARTA_KEY' : 'DIAG_KEY')) {
           return json({ ok: false, error: 'Clave incorrecta' }, 403, cors);
         }
-        const serie = parseInt(url.searchParams.get('serie'), 10);
-        const numero = parseInt(url.searchParams.get('numero'), 10);
-        if (!(serie >= 0) || !(numero > 0)) return json({ ok: false, error: 'Faltan serie y numero' }, 400, cors);
-        // CODPRE lleva el año delante (260144 → 2026): ese es el ejercicio
-        const ejercicio = String(numero).length === 6 ? '20' + String(numero).slice(0, 2) : ejercicioActual();
-        const token = await autenticar(env);
-        let r = await consultaEjercicio(env, token, `SELECT TIPPRE, CODPRE, TOTPRE, FECPRE FROM F_PRE WHERE TIPPRE = ${serie} AND CODPRE = ${numero}`, ejercicio);
-        if (!r.length) r = await consultaEjercicio(env, token, `SELECT TIPPRE, CODPRE, TOTPRE, FECPRE FROM F_PRE WHERE TIPPRE = '${serie}' AND CODPRE = ${numero}`, ejercicio);
-        if (!r.length) return json({ ok: false, error: 'No encuentro ese presupuesto', serie, numero, ejercicio }, 200, cors);
-        return json({ ok: true, serie, numero, ejercicio, total: Number(r[0].TOTPRE), fecha: r[0].FECPRE }, 200, cors);
+        const r = await importePresupuesto(env, url.searchParams.get('serie'), url.searchParams.get('numero'));
+        return json(r, r.error === 'Faltan serie y numero' ? 400 : 200, cors);
       }
 
-      // Consulta libre de solo lectura para el asistente personal:
-      // GET /consulta?sql=SELECT ...&ejercicio=2026 (cabecera X-Clave)
-      if (url.pathname === '/consulta') {
-        if (!claveValida('ASISTENTE_KEY')) return json({ ok: false, error: 'Clave incorrecta' }, 403, cors);
-        const sql = String(url.searchParams.get('sql') || '').trim();
-        if (!/^select\s/i.test(sql) || /;|\b(insert|update|delete|drop|alter|create|exec|merge|truncate)\b/i.test(sql)) {
-          return json({ ok: false, error: 'Solo se permite una consulta SELECT' }, 400, cors);
+      // Endpoint MCP de solo lectura para el asistente (Ron). Clave: ASISTENTE_KEY en «X-Clave».
+      if (url.pathname === '/mcp') {
+        if (!env.ASISTENTE_KEY || request.headers.get('X-Clave') !== env.ASISTENTE_KEY) {
+          return json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'No autorizado' } }, 401, cors);
         }
-        const ejercicio = /^\d{4}$/.test(url.searchParams.get('ejercicio') || '') ? url.searchParams.get('ejercicio') : ejercicioActual();
-        const token = await autenticar(env);
-        const filasRes = await consultaEjercicio(env, token, sql, ejercicio);
-        return json({ ok: true, ejercicio, total: filasRes.length, filas: filasRes.slice(0, 2000) }, 200, cors);
+        if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST', ...cors } });
+        let msg;
+        try { msg = await request.json(); } catch { return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON no válido' } }, 400, cors); }
+        const lote = Array.isArray(msg) ? msg : [msg];
+        const respuestas = [];
+        for (const m of lote) { const r = await atenderMcp(env, m); if (r) respuestas.push(r); }
+        if (!respuestas.length) return new Response(null, { status: 202, headers: cors });
+        return json(Array.isArray(msg) ? respuestas : respuestas[0], 200, cors);
       }
 
       if (url.pathname === '/presupuesto' && request.method === 'POST') {
@@ -209,7 +205,7 @@ export default {
         return json({ ok: true, ...resultado }, 200, cors);
       }
 
-      return json({ ok: false, error: 'Ruta no válida. Usa POST /presupuesto, GET /tarifa, GET /importe, GET /nocom, GET /consulta o GET /ping' }, 404, cors);
+      return json({ ok: false, error: 'Ruta no válida' }, 404, cors);
     } catch (err) {
       return json({ ok: false, error: String(err.message || err) }, 500, cors);
     }
@@ -260,6 +256,75 @@ function ahoraMadrid() {
   }).format(new Date()); // "2026-07-10 12:34:56"
   const [fecha, hora] = parts.split(' ');
   return { fecha, hora };
+}
+
+/* ───────────────────── Importe de un presupuesto ───────────────────── */
+// Solo devuelve serie, número, ejercicio, total y fecha: nada del cliente.
+async function importePresupuesto(env, serieTxt, numeroTxt) {
+  const serie = parseInt(serieTxt, 10);
+  const numero = parseInt(numeroTxt, 10);
+  if (!(serie >= 0) || !(numero > 0)) return { ok: false, error: 'Faltan serie y numero' };
+  // CODPRE lleva el año delante (260144 → 2026): ese es el ejercicio
+  const ejercicio = String(numero).length === 6 ? '20' + String(numero).slice(0, 2) : ejercicioActual();
+  const token = await autenticar(env);
+  let r = await consultaEjercicio(env, token, `SELECT TIPPRE, CODPRE, TOTPRE, FECPRE FROM F_PRE WHERE TIPPRE = ${serie} AND CODPRE = ${numero}`, ejercicio);
+  if (!r.length) r = await consultaEjercicio(env, token, `SELECT TIPPRE, CODPRE, TOTPRE, FECPRE FROM F_PRE WHERE TIPPRE = '${serie}' AND CODPRE = ${numero}`, ejercicio);
+  if (!r.length) return { ok: false, error: 'No encuentro ese presupuesto', serie, numero, ejercicio };
+  return { ok: true, serie, numero, ejercicio, total: Number(r[0].TOTPRE), fecha: r[0].FECPRE };
+}
+
+/* ───────────────────── MCP (solo lectura) ───────────────────── */
+const MCP_HERRAMIENTAS = [{
+  name: 'importe_presupuesto',
+  title: 'Importe de un presupuesto',
+  description: 'Devuelve el total con IVA y la fecha de un presupuesto de FactuSOL de Ibérica Seguridad, a partir de su serie y su número (p. ej. serie 7, número 260203, que se escribe «7/260203»). El número lleva el año delante: 260203 es de 2026. No devuelve datos del cliente.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      serie: { type: 'integer', minimum: 0, maximum: 99, description: 'Serie del presupuesto, p. ej. 5 (carpintería) o 7 (particular)' },
+      numero: { type: 'integer', minimum: 1, maximum: 999999, description: 'Número del presupuesto con el año delante, p. ej. 260203' },
+    },
+    required: ['serie', 'numero'],
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+}];
+
+async function atenderMcp(env, m) {
+  if (!m || m.jsonrpc !== '2.0' || typeof m.method !== 'string') {
+    return { jsonrpc: '2.0', id: m?.id ?? null, error: { code: -32600, message: 'Petición no válida' } };
+  }
+  const esNotificacion = m.id === undefined || m.id === null;
+  const ok = (result) => ({ jsonrpc: '2.0', id: m.id, result });
+  const err = (code, message) => ({ jsonrpc: '2.0', id: m.id, error: { code, message } });
+  switch (m.method) {
+    case 'initialize':
+      return ok({
+        protocolVersion: typeof m.params?.protocolVersion === 'string' ? m.params.protocolVersion : '2025-06-18',
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'factusol-iberica', title: 'FactuSOL Ibérica (solo lectura)', version: '1.0.0' },
+        instructions: 'Acceso de solo lectura a FactuSOL de Ibérica Seguridad. Solo consulta importes de presupuestos.',
+      });
+    case 'ping':
+      return ok({});
+    case 'tools/list':
+      return ok({ tools: MCP_HERRAMIENTAS });
+    case 'tools/call': {
+      if (m.params?.name !== 'importe_presupuesto') return err(-32602, 'Herramienta desconocida');
+      const a = m.params?.arguments || {};
+      try {
+        const r = await importePresupuesto(env, a.serie, a.numero);
+        const texto = r.ok
+          ? `Presupuesto ${r.serie}/${r.numero}: ${r.total.toFixed(2).replace('.', ',')} € IVA incluido (fecha ${String(r.fecha || '').slice(0, 10)}).`
+          : `${r.error}${r.serie !== undefined ? ` (${r.serie}/${r.numero})` : ''}.`;
+        return ok({ content: [{ type: 'text', text: texto }], structuredContent: r, isError: !r.ok });
+      } catch (e) {
+        return ok({ content: [{ type: 'text', text: 'No se pudo consultar FactuSOL ahora mismo.' }], isError: true });
+      }
+    }
+    default:
+      return esNotificacion ? null : err(-32601, 'Método no disponible');
+  }
 }
 
 function ejercicioActual() {
