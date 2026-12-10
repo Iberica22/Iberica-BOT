@@ -35,6 +35,36 @@ No contiene claves; todas viven en Railway o Cloudflare.
 4. El 674 tenía el aviso «Falta un método de pago válido» en Meta y un error
    de perfil en Woztell: resolver al pasarlo.
 
+### Decisiones y comprobaciones (10-12-2026)
+- **Opción B elegida:** los números del equipo también se conectan directamente
+  a Meta (coexistencia app + API), para mantener lo de hoy (llevar el teléfono
+  de quien está de baja, detectar que escribe una persona, aprendizaje, avisos
+  desde el 670) y quitar la cuota de Woztell.
+- **Todas las WABA son de Ibérica.** Woztell aparece como socio «Sanuker» y
+  paga con su línea de crédito: al irnos, cada WABA necesita su propio método
+  de pago.
+- App de Meta existente: **API Iberica** (ID 1631381287990317), del negocio
+  Ibérica Security & Service (verificado), con WhatsApp e Instagram.
+
+| Número | Quién | Negocio | WABA | Estado | Divisa | Pago hoy |
+|---|---|---|---|---|---|---|
+| 670 71 02 02 | Noe | Iberica Seguridad (sin verificar) | 461535437042546 | Conectado | USD | Sanuker |
+| 661 66 59 29 | Soporte (Marta) | Ibérica S&S | 1492960749236468 | Conectado | USD | Sanuker |
+| 674 09 66 10 | Campañas (Marta) | Ibérica S&S | 2331682640912866 | **Fuera de internet** | USD | Ninguno |
+| 674 16 38 17 | Mari | Ibérica S&S | 1516798716276461 | Conectado | EUR | Sanuker |
+| 674 16 38 18 | José | Ibérica S&S | 897741630854606 | Conectado | USD | Sanuker |
+| 664 65 82 54 | Isabel | Ibérica S&S | 542790878908274 | Conectado | USD | Sanuker |
+| 663 30 34 61 | Nieves | Ibérica S&S | 1223220486095146 | Conectado | USD | Sanuker |
+| 674 89 15 29 | Guardia | Ibérica S&S | 1459466708674341 | **Fuera de internet** | USD | Ninguno |
+| 672 69 21 71 | ¿? | Ibérica S&S | 1732504244379149 | Conectado | EUR | Ninguno |
+
+- Plantillas: las de Marta (presupuestos, reseñas, T3–T7, reactivación,
+  `aviso_interno_marta`) están en la WABA del 661; `nav26_*` en la del 674;
+  `aviso_interno_marta` también en la del 670 (como servicio). Las plantillas
+  son por WABA.
+- Aviso en la WABA del 661: 2 plantillas de servicio reclasificadas como
+  marketing.
+
 ## 2. Qué hace hoy Woztell dentro de Marta (index.js, ~8.200 líneas)
 
 | Función | Dónde (index.js) | Sustituto |
@@ -112,13 +142,14 @@ se vende. Campo de técnico en Zoho: `Operario` (picklist).
 
 ## 6. Plan por fases
 
-1. **Confirmar las consecuencias del punto 1** y comprobar que la WABA y las
-   plantillas son de Ibérica.
+1. ~~Confirmar las consecuencias del punto 1 y comprobar que la WABA y las
+   plantillas son de Ibérica.~~ Hecho el 10-12-2026: opción B, WABA de Ibérica.
 2. **Capa de mensajería** Woztell/Meta y pasar el **674** primero (lo usa
    solo Marta). Probar envío, recepción y plantillas.
 3. **Bandeja** mínima (lista de chats + conversación + contestar + pausar a
    Marta).
-4. Pasar el **661** y los **avisos al equipo** (plantilla de utilidad).
+4. Pasar el **661** y luego, de uno en uno, los **números del equipo**
+   (coexistencia) con los avisos desde el 670.
 5. Pasar **Instagram** a la API de Meta.
 6. **Dar de baja Woztell.**
 7. Reparto de partes y turnos dentro de la app.
