@@ -1,0 +1,238 @@
+// ============================================================
+// Capa de mensajería: Woztell o Meta (WhatsApp Cloud API) por número
+// ============================================================
+// Marta sigue hablando en «idioma Woztell» (channelId, memberId y la lista
+// response de sendResponses). Esta capa decide, número a número, si el envío
+// sale por Woztell (como siempre) o directamente por Meta, y traduce los
+// webhooks de Meta al formato de Woztell para que el resto de Marta no note
+// la diferencia.
+//
+// Para pasar un número a Meta (y volver atrás) basta con una variable:
+//   MENSAJERIA_674=meta   → el 674 sale y entra por Meta
+//   (sin la variable, o con «woztell») → todo sigue por Woztell
+// Hacen falta además META_TOKEN y el phone_number_id del número
+// (META_PHONE_ID_CAMPANAS, META_PHONE_ID_SOPORTE…). Las claves viven solo
+// en Railway.
+//
+// El «canal» de cada número sigue siendo su ID de canal de Woztell: así
+// funcionan sin tocar CANALES_AGENTES, campañas, pausas, avisos, etc. En Meta
+// el «memberId» es directamente el teléfono del cliente.
+
+const crypto = require("crypto");
+
+const NUMEROS = [
+  { clave: "674", nombre: "674 09 66 10 (campañas)", canal: process.env.CAMP_CHANNEL_ID || "6ae487f5a31d9ed1c2354113",
+    interruptor: "MENSAJERIA_674", varPhoneId: "META_PHONE_ID_CAMPANAS" },
+  { clave: "661", nombre: "661 66 59 29 (soporte)", canal: "69fda40ba6876fcf26d5407f",
+    interruptor: "MENSAJERIA_661", varPhoneId: "META_PHONE_ID_SOPORTE" },
+];
+
+const versionGraph = () => process.env.META_GRAPH_VERSION || "v23.0";
+const urlGraph = (ruta) => `https://graph.facebook.com/${versionGraph()}/${ruta}`;
+
+// ── Configuración (se lee en cada llamada: cambiar la variable en Railway
+// y redesplegar basta para pasar un número o volver a Woztell) ─────────
+function numeroPorCanal(canal) {
+  return NUMEROS.find((n) => n.canal === String(canal || ""));
+}
+function numeroPorPhoneId(phoneId) {
+  return NUMEROS.find((n) => process.env[n.varPhoneId] && process.env[n.varPhoneId] === String(phoneId || ""));
+}
+function esMeta(canal) {
+  const n = numeroPorCanal(canal);
+  if (!n) return false;
+  return String(process.env[n.interruptor] || "woztell").toLowerCase() === "meta" &&
+    !!process.env[n.varPhoneId] && !!process.env.META_TOKEN;
+}
+function estado() {
+  return NUMEROS.map((n) => ({
+    numero: n.nombre,
+    canal: n.canal,
+    proveedor: esMeta(n.canal) ? "meta" : "woztell",
+    interruptor: `${n.interruptor}=${process.env[n.interruptor] || "(sin poner)"}`,
+    phoneIdConfigurado: !!process.env[n.varPhoneId],
+  })).concat([{
+    metaToken: !!process.env.META_TOKEN,
+    metaAppSecret: !!process.env.META_APP_SECRET,
+    metaVerifyToken: !!process.env.META_VERIFY_TOKEN,
+    versionGraph: versionGraph(),
+  }]);
+}
+
+// ── Envío ───────────────────────────────────────────────────
+const soloDigitos = (s) => String(s || "").replace(/\D/g, "");
+
+// Traduce un elemento de la lista response de Woztell al mensaje de Meta
+function aMensajeMeta(r) {
+  const tipo = String(r?.type || "").toUpperCase();
+  if (tipo === "TEXT") return { type: "text", text: { body: String(r.text || ""), preview_url: true } };
+  if (tipo === "TEMPLATE") {
+    const t = { name: r.elementName, language: { code: r.languageCode || "es" } };
+    if (Array.isArray(r.components) && r.components.length) t.components = r.components;
+    return { type: "template", template: t };
+  }
+  return null;
+}
+
+// Mismo contrato que axios.post(sendResponses): devuelve { status, data } con
+// la forma de Woztell ({ ok, sendResult: { result: [...] } }).
+// opciones.telefono: teléfono del destinatario, por si el memberId guardado
+// es todavía uno de Woztell (chat anterior al cambio).
+async function enviarPorMeta(body, opciones = {}) {
+  const n = numeroPorCanal(body.channelId);
+  const phoneId = process.env[n.varPhoneId];
+  const destino = /^\d{8,15}$/.test(String(body.memberId || "")) ? String(body.memberId) : soloDigitos(opciones.telefono);
+  const result = [];
+  if (!destino) {
+    result.push({ ok: 0, error: { message: "sin teléfono de destino para Meta", memberId: body.memberId } });
+    return { status: 200, data: { ok: 0, proveedor: "meta", sendResult: { result } } };
+  }
+  for (const r of body.response || []) {
+    const msg = aMensajeMeta(r);
+    if (!msg) { result.push({ ok: 0, error: { message: `tipo ${r?.type} no soportado en Meta` } }); continue; }
+    try {
+      const res = await axiosRef.post(urlGraph(`${phoneId}/messages`),
+        { messaging_product: "whatsapp", recipient_type: "individual", to: destino, ...msg },
+        { headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 20000 });
+      const id = res.data?.messages?.[0]?.id || null;
+      result.push({ ok: 1, messageEvent: { messageId: id }, result: { messages: [{ id }] } });
+    } catch (e) {
+      const err = e.response?.data?.error || { message: e.message };
+      // El código de Meta (p. ej. 132001 = plantilla inexistente) va dentro
+      // del texto, que es donde lo busca enviarPlantillaConRespaldo.
+      result.push({ ok: 0, error: { code: err.code, message: err.message, details: err.error_data?.details, fbtrace_id: err.fbtrace_id } });
+      console.error(`[Meta] ❌ Envío a ${destino} (${n.clave}) rechazado:`, JSON.stringify(err).slice(0, 300));
+    }
+  }
+  return { status: 200, data: { ok: result.length && result.every((x) => x.ok === 1) ? 1 : (result.some((x) => x.ok === 1) ? 1 : 0), proveedor: "meta", sendResult: { result } } };
+}
+
+async function enviarPorWoztell(body) {
+  return axiosRef.post(`https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`, body);
+}
+
+// Punto único de envío: sustituye a axios.post(sendResponses)
+async function enviarRespuestas(body, opciones = {}) {
+  return esMeta(body?.channelId) ? enviarPorMeta(body, opciones) : enviarPorWoztell(body);
+}
+
+// Las dos funciones «de alto nivel», iguales para los dos proveedores
+async function enviarTexto(canal, memberId, texto, telefono) {
+  return enviarRespuestas({ channelId: canal, memberId, response: [{ type: "TEXT", text: texto }] }, { telefono });
+}
+async function enviarPlantilla(canal, memberId, nombre, parametros = [], idioma = "es", telefono) {
+  const components = parametros.length ? [{ type: "body", parameters: parametros.map((t) => ({ type: "text", text: String(t) })) }] : [];
+  return enviarRespuestas({ channelId: canal, memberId,
+    response: [{ type: "TEMPLATE", elementName: nombre, languageCode: idioma, components }] }, { telefono });
+}
+
+// ── Recepción (webhook de Meta) ─────────────────────────────
+// GET de verificación al configurar el webhook en Meta
+function verificarSuscripcion(query) {
+  const ok = query?.["hub.mode"] === "subscribe" && process.env.META_VERIFY_TOKEN &&
+    query?.["hub.verify_token"] === process.env.META_VERIFY_TOKEN;
+  return ok ? String(query["hub.challenge"] || "") : null;
+}
+
+// Firma X-Hub-Signature-256 = HMAC-SHA256 del cuerpo crudo con el app secret
+function firmaValida(cuerpoCrudo, cabecera) {
+  const secreto = process.env.META_APP_SECRET;
+  if (!secreto || !cuerpoCrudo || !cabecera) return false;
+  const esperada = "sha256=" + crypto.createHmac("sha256", secreto).update(cuerpoCrudo).digest("hex");
+  const a = Buffer.from(esperada), b = Buffer.from(String(cabecera));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+const TIPOS_MEDIA = { image: "IMAGE", document: "DOCUMENT", video: "MEDIA", audio: "MEDIA", sticker: "MEDIA" };
+
+// Un mensaje de Meta → evento con la forma del webhook de Woztell
+function mensajeAEvento(m, canal, contacto, eventType = "INBOUND") {
+  const cliente = eventType === "INBOUND" ? m.from : m.to;
+  const ev = { eventType, from: cliente, member: cliente, channel: canal, proveedor: "meta",
+    messageId: m.id, data: { messageId: m.id, nombrePerfil: contacto?.profile?.name } };
+  if (eventType !== "INBOUND") ev.to = cliente;
+  if (m.referral) ev.data.referral = m.referral;
+  const tipo = m.type;
+  if (tipo === "text") { ev.type = "TEXT"; ev.data.text = m.text?.body || ""; }
+  else if (TIPOS_MEDIA[tipo]) {
+    ev.type = TIPOS_MEDIA[tipo];
+    const media = m[tipo] || {};
+    ev.data.mediaId = media.id; ev.data.mimeType = media.mime_type;
+    if (media.caption) ev.data.caption = media.caption;
+    if (media.filename) ev.data.title = media.filename;
+  }
+  else if (tipo === "button") { ev.type = "BUTTON"; ev.data.text = m.button?.text; ev.data.payload = m.button?.payload; }
+  else if (tipo === "interactive") { ev.type = "INTERACTIVE"; ev.data.interactive = m.interactive;
+    ev.data.text = m.interactive?.button_reply?.title || m.interactive?.list_reply?.title; }
+  else { ev.type = String(tipo || "desconocido").toUpperCase(); ev.data.original = m; }
+  return ev;
+}
+
+// Payload completo de Meta → lista de eventos en formato Woztell
+function eventosDesdeMeta(payload) {
+  const eventos = [];
+  for (const entry of payload?.entry || []) {
+    for (const ch of entry.changes || []) {
+      const v = ch.value || {};
+      const n = numeroPorPhoneId(v.metadata?.phone_number_id);
+      if (!n) { eventos.push({ desconocido: true, phoneId: v.metadata?.phone_number_id, campo: ch.field }); continue; }
+      const contactos = v.contacts || [];
+      if (ch.field === "messages") {
+        for (const m of v.messages || []) {
+          eventos.push(mensajeAEvento(m, n.canal, contactos.find((c) => c.wa_id === m.from) || contactos[0]));
+        }
+        for (const s of v.statuses || []) {
+          eventos.push({ eventType: "INBOUND", type: String(s.status || "").toUpperCase(), proveedor: "meta",
+            from: s.recipient_id, channel: n.canal, messageId: s.id,
+            data: { messageId: s.id, errors: s.errors, pricing: s.pricing } });
+        }
+      } else if (ch.field === "smb_message_echoes") {
+        // Coexistencia: lo que una persona escribe desde la app del móvil
+        for (const m of v.message_echoes || []) eventos.push(mensajeAEvento(m, n.canal, null, "OUTBOUND"));
+      } else {
+        eventos.push({ ignorado: true, campo: ch.field, canal: n.canal });
+      }
+    }
+  }
+  return eventos;
+}
+
+// Descarga de un archivo recibido por Meta (fotos de la puerta, etc.)
+async function descargarMedia(mediaId) {
+  const info = await axiosRef.get(urlGraph(mediaId), { headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 15000 });
+  const bin = await axiosRef.get(info.data.url, { headers: { Authorization: `Bearer ${process.env.META_TOKEN}` },
+    responseType: "arraybuffer", timeout: 30000 });
+  return { datos: Buffer.from(bin.data), mimeType: info.data.mime_type };
+}
+
+// Conecta (o vuelve a conectar) un número a la Cloud API. Hace falta el PIN
+// de 6 cifras de la verificación en dos pasos (variable META_PIN_<clave>).
+async function registrarNumero(clave) {
+  const n = NUMEROS.find((x) => x.clave === clave);
+  if (!n) throw new Error(`número ${clave} desconocido`);
+  const phoneId = process.env[n.varPhoneId];
+  const pin = process.env[`META_PIN_${clave}`];
+  if (!phoneId || !pin || !process.env.META_TOKEN) throw new Error(`faltan ${n.varPhoneId}, META_PIN_${clave} o META_TOKEN`);
+  const res = await axiosRef.post(urlGraph(`${phoneId}/register`), { messaging_product: "whatsapp", pin },
+    { headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 20000 });
+  return res.data;
+}
+
+// Datos del número en Meta (estado, calidad, nombre verificado)
+async function infoNumero(clave) {
+  const n = NUMEROS.find((x) => x.clave === clave);
+  if (!n || !process.env[n.varPhoneId] || !process.env.META_TOKEN) return { error: "sin configurar" };
+  const res = await axiosRef.get(urlGraph(process.env[n.varPhoneId]), {
+    params: { fields: "display_phone_number,verified_name,status,quality_rating,code_verification_status,name_status,platform_type,throughput" },
+    headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 15000 });
+  return res.data;
+}
+
+let axiosRef = null;
+module.exports = function crearMensajeria({ axios }) {
+  axiosRef = axios;
+  return { NUMEROS, esMeta, estado, enviarRespuestas, enviarTexto, enviarPlantilla,
+    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, infoNumero };
+};
+// Para las pruebas
+module.exports._internos = { aMensajeMeta, mensajeAEvento, eventosDesdeMeta, firmaValida, verificarSuscripcion, esMeta, numeroPorCanal };

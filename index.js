@@ -7,10 +7,13 @@ require("dotenv").config();
 const express = require("express");
 const axios = require("axios");
 const OpenAI = require("openai");
+// Capa de mensajería: cada número sale por Woztell o por Meta (ver mensajeria.js)
+const mensajeria = require("./mensajeria")({ axios });
 
 const app = express();
 // Parsear JSON con o sin Content-Type correcto (Woztell puede omitirlo)
-app.use(express.json({ type: "*/*", limit: "2mb" }));
+// verify: guarda el cuerpo crudo para comprobar la firma de los webhooks de Meta
+app.use(express.json({ type: "*/*", limit: "2mb", verify: (req, _res, buf) => { req.cuerpoCrudo = buf; } }));
 app.use(express.urlencoded({ extended: true }));
 app.use('/static', require('express').static(require('path').join(__dirname, 'public')));
 
@@ -637,6 +640,8 @@ async function obtenerPlataformaCanal(channelId) {
 // 4 contactos por minuto; el resto queda reintentable para el siguiente sondeo.
 let creacionesMiembro = [];
 async function buscarOCrearMiembroWoztell(channelId, telefono, nombre) {
+  // En los números que ya van por Meta no hay «members»: se escribe al teléfono
+  if (mensajeria.esMeta(channelId)) return { memberId: String(telefono).replace(/\D/g, ""), creado: false };
   const q = await graphqlWoztell(
     `query getMemberId($channelId: ID, $externalId: ID) {
        apiViewer { member(channelId: $channelId, externalId: $externalId) { _id } }
@@ -863,8 +868,7 @@ async function alertarPlantillaRota(nombre, detalle) {
 async function enviarPlantillaWoztell(telefono, elementName, parametros, idioma = "es") {
   const estado = conversaciones[telefono];
   try {
-    const res = await axios.post(
-      `https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`,
+    const res = await mensajeria.enviarRespuestas(
       {
         channelId: estado.channelId,
         memberId:  estado.memberId,
@@ -874,7 +878,8 @@ async function enviarPlantillaWoztell(telefono, elementName, parametros, idioma 
           languageCode: idioma,
           components: [{ type: "body", parameters: (parametros || []).map((t) => ({ type: "text", text: String(t) })) }],
         }],
-      }
+      },
+      { telefono }
     );
     registrarWamidsEnvio(res.data);
     const ok = res.data?.ok === 1 && res.data?.sendResult?.result?.[0]?.ok !== 0;
@@ -1964,10 +1969,7 @@ async function enviarNotificacionAgente(destinatario, datos) {
       ],
     }],
   };
-  const enviar = async (payload) => axios.post(
-    `https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`,
-    payload
-  );
+  const enviar = async (payload) => mensajeria.enviarRespuestas(payload, { telefono: destinatario.telefono });
 
   try {
     const res = await enviar(body);
@@ -2479,10 +2481,7 @@ async function enviarMensaje(telefono, mensaje) {
   console.log(`[Woztell] Body:`, JSON.stringify(body));
 
   try {
-    const res = await axios.post(
-      `https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`,
-      body
-    );
+    const res = await mensajeria.enviarRespuestas(body, { telefono });
     console.log(`[Woztell] HTTP ${res.status} | Response:`, JSON.stringify(res.data));
     registrarWamidsEnvio(res.data);
 
@@ -4111,9 +4110,9 @@ async function enviarCap(lead, mensaje) {
   // bot se pausaría a sí mismo en plena cualificación.
   registrarEnvioBot(lead.telefono, mensaje);
   try {
-    const res = await axios.post(
-      `https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`,
-      { channelId: lead.channelId, memberId: lead.memberId, response: [{ type: "TEXT", text: mensaje }] }
+    const res = await mensajeria.enviarRespuestas(
+      { channelId: lead.channelId, memberId: lead.memberId, response: [{ type: "TEXT", text: mensaje }] },
+      { telefono: lead.telefono }
     );
     registrarWamidsEnvio(res.data);
     console.log(`[Captación] ✅ → ${lead.telefono}: "${mensaje.slice(0, 50)}..."`);
@@ -4135,9 +4134,9 @@ async function notificarLeadPuertas(datos) {
       `📷 Fotos: ${datos.fotos ? "sí" : "no"}\n` +
       `📢 Origen: ${datos.origen || "—"}\n\n` +
       `Atiéndelo desde el inbox de Woztell.`;
-    const res = await axios.post(
-      `https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`,
-      { channelId: dest.channelId, memberId: dest.memberId, response: [{ type: "TEXT", text: texto }] }
+    const res = await mensajeria.enviarRespuestas(
+      { channelId: dest.channelId, memberId: dest.memberId, response: [{ type: "TEXT", text: texto }] },
+      { telefono: dest.telefono }
     );
     registrarWamidsEnvio(res.data);
     console.log(`[Captación] ✅ Aviso de lead enviado a ${dest.nombre}`);
@@ -4764,6 +4763,35 @@ app.get("/admin/api/eventos", authAdmin, (req, res) => {
   const eventos = eventosRecientes.filter((e) => (!canal || (e.body?.channel || e.body?.channelId) === canal) &&
     (!tel || JSON.stringify(e.body).includes(tel)));
   res.json({ total: eventos.length, eventos });
+});
+
+// ── Mensajería Woztell/Meta: estado y pruebas ────────────────
+// GET  /admin/api/mensajeria                → por dónde sale cada número (y datos de Meta)
+// POST /admin/api/mensajeria/registrar/674  → conecta el número a la Cloud API (PIN en META_PIN_674)
+// POST /admin/api/mensajeria/prueba  { numero: "674", tel, texto } o { numero, tel, plantilla, parametros, idioma }
+app.get("/admin/api/mensajeria", authAdmin, async (req, res) => {
+  const meta = {};
+  for (const n of mensajeria.NUMEROS) {
+    try { meta[n.clave] = await mensajeria.infoNumero(n.clave); }
+    catch (e) { meta[n.clave] = { error: e.response?.data?.error?.message || e.message }; }
+  }
+  res.json({ estado: mensajeria.estado(), meta });
+});
+app.post("/admin/api/mensajeria/registrar/:clave", authAdmin, async (req, res) => {
+  try { res.json({ ok: true, respuesta: await mensajeria.registrarNumero(req.params.clave) }); }
+  catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
+});
+app.post("/admin/api/mensajeria/prueba", authAdmin, async (req, res) => {
+  const n = mensajeria.NUMEROS.find((x) => x.clave === String(req.body?.numero || ""));
+  const tel = String(req.body?.tel || "").replace(/\D/g, "");
+  if (!n || tel.length < 9) return res.status(400).json({ ok: false, error: "hace falta numero (674/661) y tel" });
+  if (!mensajeria.esMeta(n.canal)) return res.status(400).json({ ok: false, error: `el ${n.clave} sigue en Woztell (${n.interruptor} no es «meta» o faltan claves)` });
+  const destino = tel.length === 9 ? `34${tel}` : tel;
+  const r = req.body.plantilla
+    ? await mensajeria.enviarPlantilla(n.canal, destino, req.body.plantilla, req.body.parametros || [], req.body.idioma || "es", destino)
+    : await mensajeria.enviarTexto(n.canal, destino, String(req.body.texto || "Prueba de Marta"), destino);
+  registrarWamidsEnvio(r.data);
+  res.json({ proveedor: mensajeria.esMeta(n.canal) ? "meta" : "woztell", respuesta: r.data });
 });
 
 // ── Prueba de la llamada de aviso desde el navegador ─────────
@@ -5531,7 +5559,9 @@ app.get("/health", (req, res) => {
 });
 
 // ── Webhook de Woztell ───────────────────────────────────────
-app.post("/webhook", async (req, res) => {
+// Manejador de eventos con la forma de Woztell. Lo usan el webhook de Woztell
+// y, traducidos por mensajeria.js, los eventos de Meta.
+async function manejarWebhook(req, res) {
   try {
     // Guardar el evento crudo para diagnóstico (GET /admin/api/eventos)
     eventosRecientes.unshift({ ts: new Date().toISOString(), body: req.body });
@@ -5924,6 +5954,45 @@ app.post("/webhook", async (req, res) => {
   } catch (err) {
     console.error("[Webhook] Error inesperado:", err.message);
     res.status(500).json({ error: "Error interno del servidor" });
+  }
+}
+app.post("/webhook", manejarWebhook);
+
+// ── Webhook de Meta (WhatsApp Cloud API) ─────────────────────
+// Verificación al darlo de alta en Meta: devuelve hub.challenge si la
+// palabra coincide con META_VERIFY_TOKEN.
+app.get("/webhook/meta", (req, res) => {
+  const reto = mensajeria.verificarSuscripcion(req.query);
+  if (reto === null) return res.sendStatus(403);
+  console.log("[Meta] ✅ Webhook verificado");
+  res.status(200).send(reto);
+});
+
+// Eventos de Meta: se comprueba la firma, se responde 200 enseguida (Meta
+// reintenta si tardamos) y cada evento se procesa como uno de Woztell.
+const idsMetaVistos = new Map();
+const resNula = { sendStatus: () => resNula, status: () => resNula, json: () => resNula, send: () => resNula };
+app.post("/webhook/meta", async (req, res) => {
+  if (!mensajeria.firmaValida(req.cuerpoCrudo, req.get("x-hub-signature-256"))) {
+    console.warn("[Meta] ⛔ Webhook con firma no válida (¿falta META_APP_SECRET?)");
+    return res.sendStatus(401);
+  }
+  res.sendStatus(200);
+  let eventos = [];
+  try { eventos = mensajeria.eventosDesdeMeta(req.body); }
+  catch (e) { return console.error("[Meta] No se pudo leer el webhook:", e.message); }
+  for (const ev of eventos) {
+    if (ev.desconocido || ev.ignorado) {
+      console.log("[Meta] Evento sin procesar:", JSON.stringify(ev).slice(0, 300));
+      continue;
+    }
+    // Meta puede repetir el mismo evento: cada uno se procesa una vez
+    const idEv = `${ev.messageId}_${ev.type}_${ev.eventType}`;
+    if (ev.messageId && idsMetaVistos.has(idEv)) continue;
+    if (ev.messageId) idsMetaVistos.set(idEv, Date.now());
+    if (idsMetaVistos.size > 5000) for (const [k, ts] of idsMetaVistos) if (Date.now() - ts > 24 * 3600 * 1000) idsMetaVistos.delete(k);
+    try { await manejarWebhook({ body: ev }, resNula); }
+    catch (e) { console.error("[Meta] Error procesando evento:", e.message); }
   }
 });
 
@@ -6762,11 +6831,11 @@ const limpiarParam = (v) => String(v ?? "—").replace(/[\r\n\t]+/g, " · ").rep
 async function enviarAvisoInterno(destino, { origen, cliente, telefono, que }, datosRespaldo) {
   if (AVISO_INTERNO_TEMPLATE !== "off" && destino?.memberId) {
     try {
-      const res = await axios.post(`https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`, {
+      const res = await mensajeria.enviarRespuestas({
         channelId: destino.channelId, memberId: destino.memberId,
         response: [{ type: "TEMPLATE", elementName: AVISO_INTERNO_TEMPLATE, languageCode: "es",
           components: [{ type: "body", parameters: [origen, cliente, telefono, que].map((t) => ({ type: "text", text: limpiarParam(t) })) }] }],
-      });
+      }, { telefono: destino.telefono });
       registrarWamidsEnvio(res.data);
       if (res.data?.ok === 1 && res.data?.sendResult?.result?.[0]?.ok !== 0) return true;
       console.warn("[Avisos] aviso_interno_marta rechazada, uso la plantilla de siempre:", JSON.stringify(res.data?.sendResult?.result?.[0]?.error || res.data).slice(0, 200));
