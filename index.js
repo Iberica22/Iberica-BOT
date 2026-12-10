@@ -4768,6 +4768,7 @@ app.get("/admin/api/eventos", authAdmin, (req, res) => {
 // ── Mensajería Woztell/Meta: estado y pruebas ────────────────
 // GET  /admin/api/mensajeria                → por dónde sale cada número (y datos de Meta)
 // POST /admin/api/mensajeria/registrar/674  → conecta el número a la Cloud API (PIN en META_PIN_674)
+// POST /admin/api/mensajeria/suscribir/674  → que Meta mande los mensajes del 674 a /webhook/meta
 // POST /admin/api/mensajeria/prueba  { numero: "674", tel, texto } o { numero, tel, plantilla, parametros, idioma }
 app.get("/admin/api/mensajeria", authAdmin, async (req, res) => {
   const meta = {};
@@ -4779,6 +4780,10 @@ app.get("/admin/api/mensajeria", authAdmin, async (req, res) => {
 });
 app.post("/admin/api/mensajeria/registrar/:clave", authAdmin, async (req, res) => {
   try { res.json({ ok: true, respuesta: await mensajeria.registrarNumero(req.params.clave) }); }
+  catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
+});
+app.post("/admin/api/mensajeria/suscribir/:clave", authAdmin, async (req, res) => {
+  try { res.json({ ok: true, ...(await mensajeria.suscribirApp(req.params.clave)) }); }
   catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
 });
 app.post("/admin/api/mensajeria/prueba", authAdmin, async (req, res) => {

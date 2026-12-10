@@ -64,6 +64,26 @@ No contiene claves; todas viven en Railway o Cloudflare.
   son por WABA.
 - Aviso en la WABA del 661: 2 plantillas de servicio reclasificadas como
   marketing.
+- El 672 69 21 71 también está en Woztell; falta saber de quién es.
+
+### Números del equipo (coexistencia): lo investigado
+Noemí tenía razón: **no basta con que Woztell «quite su acceso»**. Según la
+documentación de Meta y de varios proveedores:
+- Un número en coexistencia no se puede desconectar por la API. Se desconecta
+  desde la app WhatsApp Business del móvil: Ajustes → Cuenta → Plataforma
+  empresarial → Desconectar.
+- Para cambiar de proveedor hay que **desconectarlo y volver a darlo de alta**
+  con el «Embedded Signup» del nuevo proveedor. Al volver a darlo de alta se
+  puede sincronizar el historial de hasta 6 meses, y hay 24 h para hacerlo.
+- Ese alta solo la pueden hacer **Tech Providers o Solution Partners** con la
+  app aprobada (acceso avanzado). Meta no deja claro si una empresa puede ser
+  su propio Tech Provider para sus propios números; hay que comprobarlo con
+  la app API Iberica (paso 10 de `PASO-META-674.md`).
+- En principio el 661 y el 674 no van en coexistencia (no se usan en un móvil), así que
+  no les afecta: nuestra app puede usarlos directamente.
+- Plan para el equipo: comprobar lo de Tech Provider y probar con **un solo
+  número**. Si sale mal, se vuelve a conectar con Woztell desde la misma
+  pantalla.
 
 ## 2. Qué hace hoy Woztell dentro de Marta (index.js, ~8.200 líneas)
 

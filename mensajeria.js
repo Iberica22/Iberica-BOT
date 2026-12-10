@@ -22,9 +22,9 @@ const crypto = require("crypto");
 
 const NUMEROS = [
   { clave: "674", nombre: "674 09 66 10 (campañas)", canal: process.env.CAMP_CHANNEL_ID || "6ae487f5a31d9ed1c2354113",
-    interruptor: "MENSAJERIA_674", varPhoneId: "META_PHONE_ID_CAMPANAS" },
+    interruptor: "MENSAJERIA_674", varPhoneId: "META_PHONE_ID_CAMPANAS", waba: process.env.META_WABA_ID_674 || "2331682640912866" },
   { clave: "661", nombre: "661 66 59 29 (soporte)", canal: "69fda40ba6876fcf26d5407f",
-    interruptor: "MENSAJERIA_661", varPhoneId: "META_PHONE_ID_SOPORTE" },
+    interruptor: "MENSAJERIA_661", varPhoneId: "META_PHONE_ID_SOPORTE", waba: process.env.META_WABA_ID_661 || "1492960749236468" },
 ];
 
 const versionGraph = () => process.env.META_GRAPH_VERSION || "v23.0";
@@ -218,6 +218,17 @@ async function registrarNumero(clave) {
   return res.data;
 }
 
+// Suscribe nuestra app a la cuenta de WhatsApp del número: sin esto, Meta no
+// manda los mensajes de ese número a /webhook/meta.
+async function suscribirApp(clave) {
+  const n = NUMEROS.find((x) => x.clave === clave);
+  if (!n || !process.env.META_TOKEN) throw new Error(`número ${clave} desconocido o falta META_TOKEN`);
+  const h = { headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 20000 };
+  const res = await axiosRef.post(urlGraph(`${n.waba}/subscribed_apps`), {}, h);
+  const lista = await axiosRef.get(urlGraph(`${n.waba}/subscribed_apps`), h).then((r) => r.data).catch(() => null);
+  return { suscrito: res.data, appsSuscritas: lista };
+}
+
 // Datos del número en Meta (estado, calidad, nombre verificado)
 async function infoNumero(clave) {
   const n = NUMEROS.find((x) => x.clave === clave);
@@ -232,7 +243,7 @@ let axiosRef = null;
 module.exports = function crearMensajeria({ axios }) {
   axiosRef = axios;
   return { NUMEROS, esMeta, estado, enviarRespuestas, enviarTexto, enviarPlantilla,
-    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, infoNumero };
+    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, suscribirApp, infoNumero };
 };
 // Para las pruebas
 module.exports._internos = { aMensajeMeta, mensajeAEvento, eventosDesdeMeta, firmaValida, verificarSuscripcion, esMeta, numeroPorCanal };
