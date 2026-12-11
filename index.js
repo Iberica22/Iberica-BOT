@@ -4783,6 +4783,17 @@ app.post("/admin/api/mensajeria/registrar/:clave", authAdmin, async (req, res) =
   try { res.json({ ok: true, respuesta: await mensajeria.registrarNumero(req.params.clave) }); }
   catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
 });
+// Verificación del número (si Meta dice NOT_VERIFIED):
+//   POST /admin/api/mensajeria/pedir-codigo/674?metodo=SMS   (o VOICE: llamada)
+//   POST /admin/api/mensajeria/verificar-codigo/674  { "codigo": "123456" }
+app.post("/admin/api/mensajeria/pedir-codigo/:clave", authAdmin, async (req, res) => {
+  try { res.json({ ok: true, respuesta: await mensajeria.pedirCodigo(req.params.clave, req.query.metodo || req.body?.metodo) }); }
+  catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
+});
+app.post("/admin/api/mensajeria/verificar-codigo/:clave", authAdmin, async (req, res) => {
+  try { res.json({ ok: true, respuesta: await mensajeria.verificarCodigo(req.params.clave, req.body?.codigo) }); }
+  catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
+});
 app.post("/admin/api/mensajeria/suscribir/:clave", authAdmin, async (req, res) => {
   // Dirección propia para esa cuenta: META_WEBHOOK_URL o la de este servidor
   const url = process.env.META_WEBHOOK_URL || `https://${req.get("host")}/webhook/meta`;

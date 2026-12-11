@@ -218,6 +218,27 @@ async function registrarNumero(clave) {
   return res.data;
 }
 
+// Verificación del número con un código de Meta (SMS o llamada al propio
+// número). Hace falta cuando Meta dice code_verification_status NOT_VERIFIED,
+// antes de registrar el número.
+async function pedirCodigo(clave, metodo = "SMS") {
+  const n = NUMEROS.find((x) => x.clave === clave);
+  const phoneId = n && process.env[n.varPhoneId];
+  if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n ? n.varPhoneId : "número"} o META_TOKEN`);
+  const res = await axiosRef.post(urlGraph(`${phoneId}/request_code`),
+    { code_method: String(metodo).toUpperCase() === "VOICE" ? "VOICE" : "SMS", language: "es" },
+    { headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 20000 });
+  return res.data;
+}
+async function verificarCodigo(clave, codigo) {
+  const n = NUMEROS.find((x) => x.clave === clave);
+  const phoneId = n && process.env[n.varPhoneId];
+  if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n ? n.varPhoneId : "número"} o META_TOKEN`);
+  const res = await axiosRef.post(urlGraph(`${phoneId}/verify_code`), { code: String(codigo || "").replace(/\D/g, "") },
+    { headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 20000 });
+  return res.data;
+}
+
 // Suscribe nuestra app a la cuenta de WhatsApp del número: sin esto, Meta no
 // manda los mensajes de ese número a /webhook/meta.
 // urlWebhook: dirección propia SOLO para esta cuenta de WhatsApp («override»).
@@ -248,7 +269,7 @@ let axiosRef = null;
 module.exports = function crearMensajeria({ axios }) {
   axiosRef = axios;
   return { NUMEROS, esMeta, estado, enviarRespuestas, enviarTexto, enviarPlantilla,
-    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, suscribirApp, infoNumero };
+    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero };
 };
 // Para las pruebas
 module.exports._internos = { aMensajeMeta, mensajeAEvento, eventosDesdeMeta, firmaValida, verificarSuscripcion, esMeta, numeroPorCanal };
