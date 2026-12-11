@@ -5980,7 +5980,9 @@ async function manejarWebhook(req, res) {
 // Marta no conteste dos veces (y al volver a Woztell, al revés).
 app.post("/webhook", (req, res) => {
   const canal = req.body?.channel || req.body?.channelId;
-  if (canal && mensajeria.esMeta(canal)) {
+  // Los mensajes que escribe una persona desde la bandeja de Woztell (eventos
+  // que no son INBOUND) sí se atienden: Marta tiene que callarse igual.
+  if (canal && mensajeria.esMeta(canal) && String(req.body?.eventType || "").toUpperCase() === "INBOUND") {
     eventosRecientes.unshift({ ts: new Date().toISOString(), ignorado: "canal en Meta: evento de Woztell no atendido", body: req.body });
     if (eventosRecientes.length > 80) eventosRecientes.pop();
     return res.sendStatus(200);
