@@ -9,6 +9,19 @@ const axios = require("axios");
 const OpenAI = require("openai");
 // Capa de mensajería: cada número sale por Woztell o por Meta (ver mensajeria.js)
 const mensajeria = require("./mensajeria")({ axios });
+// Base de datos de la app interna (Postgres): guarda cada mensaje para la bandeja
+const db = require("./db");
+db.iniciar();
+// Todo lo que sale por la capa de mensajería queda guardado como mensaje de
+// Marta (salvo los avisos internos al equipo, que no son conversaciones).
+{
+  const enviarOriginal = mensajeria.enviarRespuestas;
+  mensajeria.enviarRespuestas = async (body, opciones = {}) => {
+    const r = await enviarOriginal(body, opciones);
+    try { guardarSalidaEnBD(body, opciones, r); } catch (_) {}
+    return r;
+  };
+}
 
 const app = express();
 // Parsear JSON con o sin Content-Type correcto (Woztell puede omitirlo)
@@ -5602,6 +5615,63 @@ app.get("/health", (req, res) => {
 });
 
 // ── Webhook de Woztell ───────────────────────────────────────
+// ── Guardado en la base de datos (bandeja de la app interna) ──
+// Nunca bloquea ni rompe el flujo de Marta: se lanza sin esperar.
+const PLANTILLAS_INTERNAS = /^(nuevo_parte_urgencia|aviso_interno_marta|alerta_detractor_interno)$/;
+const TIPOS_BD = { TEXT: "texto", IMAGE: "foto", DOCUMENT: "documento", MEDIA: "archivo", AUDIO: "audio", VIDEO: "video" };
+function telefonoInterno(tel) {
+  const d = String(tel || "").replace(/\D/g, "");
+  return !!NOMBRES_AGENTES[d] || Object.values(NOTIFICACIONES_CONFIG || {}).some((x) => x?.telefono === d);
+}
+function guardarSalidaEnBD(body, opciones, r) {
+  const tel = /^\d{8,15}$/.test(String(body?.memberId || "")) ? String(body.memberId) : String(opciones?.telefono || "").replace(/\D/g, "");
+  if (!tel || telefonoInterno(tel)) return;
+  const resultados = r?.data?.sendResult?.result || [];
+  (body.response || []).forEach((item, i) => {
+    const tipo = String(item?.type || "").toUpperCase();
+    if (tipo === "TEMPLATE" && PLANTILLAS_INTERNAS.test(item.elementName || "")) return;
+    const res = resultados[i] || resultados[0] || {};
+    const wamid = res?.messageEvent?.messageId || res?.result?.messages?.[0]?.id || null;
+    const parametros = (item.components || []).flatMap((c) => (c.parameters || []).map((p) => p.text)).filter(Boolean);
+    db.guardarMensaje({
+      canal: body.channelId, telefono: tel, autor: opciones?.autor || "marta", autorNombre: opciones?.autorNombre || "Marta",
+      tipo: tipo === "TEMPLATE" ? "plantilla" : "texto",
+      texto: tipo === "TEMPLATE" ? `Plantilla «${item.elementName}»${parametros.length ? ": " + parametros.join(" · ") : ""}` : item.text,
+      wamid, estado: res?.ok === 0 ? "fallido" : "enviado", proveedor: r?.data?.proveedor || "woztell",
+    });
+  });
+}
+function guardarEventoEnBD(body) {
+  const tipo = String(body?.type || "").toUpperCase();
+  const eventType = String(body?.eventType || "").toUpperCase();
+  const canal = body?.channel || body?.channelId;
+  const wamid = body?.data?.messageId || body?.messageId || body?.messageEvent?.messageId || null;
+  if (["SENT", "DELIVERED", "READ", "FAILED"].includes(tipo)) {
+    const estados = { SENT: "enviado", DELIVERED: "entregado", READ: "leido", FAILED: "fallido" };
+    if (wamid) db.actualizarEstado(wamid, estados[tipo]);
+    return;
+  }
+  if (!canal || NOMBRES_AGENTES[body?.from]) return;
+  const texto = body?.data?.text || body?.data?.caption || body?.data?.title || "";
+  const media = body?.data?.mediaId || body?.data?.url ? { mediaId: body.data.mediaId || null, url: body.data.url || null, mime: body.data.mimeType || null } : null;
+  if (eventType === "INBOUND") {
+    if (!TIPOS_BD[tipo] && tipo !== "MEDIA" && !media) return;
+    if (!body?.from) return;
+    db.guardarMensaje({ canal, telefono: body.from, nombre: body?.data?.nombrePerfil, autor: "cliente",
+      tipo: TIPOS_BD[tipo] || "archivo", texto, media, wamid, proveedor: body?.proveedor || "woztell" });
+  } else {
+    // Mensaje escrito por una persona (móvil o bandeja de Woztell). Los ecos
+    // de envíos de Marta llevan su mismo wamid y no se duplican.
+    const t = extraerTextoEvento(body);
+    if (!t || (wamid && wamidsBot.has(wamid))) return;
+    const tel = body?.to || body?.data?.to || body?.data?.messages?.[0]?.to || body?.messageEvent?.to;
+    if (!tel || !/^\d{8,15}$/.test(String(tel)) || telefonoInterno(tel)) return;
+    if (!wamid && esEnvioDelBot(String(tel), t)) return;
+    db.guardarMensaje({ canal, telefono: String(tel), autor: "persona", autorNombre: body?.admin?.name || CANALES_AGENTES[canal] || "Oficina",
+      tipo: "texto", texto: t, wamid, proveedor: body?.proveedor || "woztell" });
+  }
+}
+
 // Manejador de eventos con la forma de Woztell. Lo usan el webhook de Woztell
 // y, traducidos por mensajeria.js, los eventos de Meta.
 async function manejarWebhook(req, res) {
@@ -5623,6 +5693,7 @@ async function manejarWebhook(req, res) {
     }
     const tipo       = (req.body?.type || "").toUpperCase();
     const eventType  = (req.body?.eventType || "").toUpperCase();
+    try { guardarEventoEnBD(req.body); } catch (e) { console.error("[BD] Evento:", e.message); }
 
     // Solo procesamos mensajes ENTRANTES del cliente.
     // - eventType !== "INBOUND": mensajes OUTBOUND (los que el propio bot envía)
