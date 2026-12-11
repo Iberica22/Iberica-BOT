@@ -4769,6 +4769,7 @@ app.get("/admin/api/eventos", authAdmin, (req, res) => {
 // GET  /admin/api/mensajeria                → por dónde sale cada número (y datos de Meta)
 // POST /admin/api/mensajeria/registrar/674  → conecta el número a la Cloud API (PIN en META_PIN_674)
 // POST /admin/api/mensajeria/suscribir/674  → que Meta mande los mensajes del 674 a /webhook/meta
+//      (dirección propia solo para la cuenta del 674; el webhook general de la app no se toca)
 // POST /admin/api/mensajeria/prueba  { numero: "674", tel, texto } o { numero, tel, plantilla, parametros, idioma }
 app.get("/admin/api/mensajeria", authAdmin, async (req, res) => {
   const meta = {};
@@ -4783,7 +4784,9 @@ app.post("/admin/api/mensajeria/registrar/:clave", authAdmin, async (req, res) =
   catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
 });
 app.post("/admin/api/mensajeria/suscribir/:clave", authAdmin, async (req, res) => {
-  try { res.json({ ok: true, ...(await mensajeria.suscribirApp(req.params.clave)) }); }
+  // Dirección propia para esa cuenta: META_WEBHOOK_URL o la de este servidor
+  const url = process.env.META_WEBHOOK_URL || `https://${req.get("host")}/webhook/meta`;
+  try { res.json({ ok: true, ...(await mensajeria.suscribirApp(req.params.clave, req.query.general ? null : url)) }); }
   catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
 });
 app.post("/admin/api/mensajeria/prueba", authAdmin, async (req, res) => {

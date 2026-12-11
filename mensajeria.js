@@ -220,13 +220,18 @@ async function registrarNumero(clave) {
 
 // Suscribe nuestra app a la cuenta de WhatsApp del número: sin esto, Meta no
 // manda los mensajes de ese número a /webhook/meta.
-async function suscribirApp(clave) {
+// urlWebhook: dirección propia SOLO para esta cuenta de WhatsApp («override»).
+// Así no se toca el webhook general de la app (hoy apunta a un n8n) y el
+// resto de cuentas siguen igual. Meta la verifica con META_VERIFY_TOKEN.
+async function suscribirApp(clave, urlWebhook) {
   const n = NUMEROS.find((x) => x.clave === clave);
   if (!n || !process.env.META_TOKEN) throw new Error(`número ${clave} desconocido o falta META_TOKEN`);
   const h = { headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 20000 };
-  const res = await axiosRef.post(urlGraph(`${n.waba}/subscribed_apps`), {}, h);
+  const cuerpo = urlWebhook ? { override_callback_uri: urlWebhook, verify_token: process.env.META_VERIFY_TOKEN } : {};
+  if (urlWebhook && !process.env.META_VERIFY_TOKEN) throw new Error("falta META_VERIFY_TOKEN");
+  const res = await axiosRef.post(urlGraph(`${n.waba}/subscribed_apps`), cuerpo, h);
   const lista = await axiosRef.get(urlGraph(`${n.waba}/subscribed_apps`), h).then((r) => r.data).catch(() => null);
-  return { suscrito: res.data, appsSuscritas: lista };
+  return { suscrito: res.data, webhook: urlWebhook || "el general de la app", appsSuscritas: lista };
 }
 
 // Datos del número en Meta (estado, calidad, nombre verificado)
