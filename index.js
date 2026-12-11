@@ -5355,6 +5355,30 @@ app.get("/admin/api/aprender-woztell", authAdmin, async (req, res) => {
     nota: (process.env.ESTILO_OFICINA || "").toLowerCase() === "auto" ? "Marta usa la guía aprendida tal cual" : "Marta usa la guía revisada a mano (guiaEnUso); la aprendida de los chats queda solo como referencia" });
 });
 
+// ── Estudio: qué señales del chat predicen un cliente «caliente» ──
+// /admin/api/estudio-temperatura?dias=120 (lanza) y /admin/api/estudio-temperatura
+// (estado y resultado). Solo cifras agregadas, sin datos de clientes.
+let estudioTemperatura = null;
+app.get("/admin/api/estudio-temperatura", authAdmin, async (req, res) => {
+  if (!estudioTemperatura) {
+    estudioTemperatura = require("./estudio-temperatura")({
+      historialWoztell, autorChatWoztell, textoChatWoztell, graphqlWoztell, zohoGet, actividad, conversaciones,
+      canales: [...CANALES_EQUIPO, CANAL_SOPORTE_MARTA], nombresCanales: CANALES_AGENTES, redisSet,
+    });
+  }
+  const e = estudioTemperatura.estado;
+  if (req.query.dias && !["leyendo", "cruzando con Zoho"].includes(e.estado)) {
+    const dias = Math.min(365, Math.max(14, parseInt(req.query.dias, 10) || 120));
+    estudioTemperatura.lanzar(dias).catch((err) => { e.estado = "error"; e.error = String(err.message).slice(0, 300); });
+    return res.json({ ok: true, lanzado: true, dias, mira: "/admin/api/estudio-temperatura en unos minutos" });
+  }
+  if (!e.resultado && req.query.ultimo !== "0") {
+    const guardado = await redisGet("iberica:estudioTemperatura").catch(() => null);
+    if (guardado) return res.json({ ok: true, estado: e.estado, guardado });
+  }
+  res.json({ ok: true, ...e, ts: e.ts ? new Date(e.ts).toLocaleString("es-ES", { timeZone: "Europe/Madrid", hour12: false }) : null });
+});
+
 // ── Canales visibles en Woztell (diagnóstico) ────────────────
 // Lista los canales reales con sus IDs exactos, para configurar
 // WOZTELL_CHANNEL_ID sin teclear a mano (un ID mal copiado rompe la
