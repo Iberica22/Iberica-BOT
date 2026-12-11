@@ -64,7 +64,16 @@ No contiene claves; todas viven en Railway o Cloudflare.
   son por WABA.
 - Aviso en la WABA del 661: 2 plantillas de servicio reclasificadas como
   marketing.
-- El 672 69 21 71 también está en Woztell; falta saber de quién es.
+- El 672 69 21 71 también está en Woztell; falta saber de quién es (por sus
+  plantillas `aviso_asignacion`, `recordatorio_inicio` y
+  `aviso_autorizacion_danos_firmada`, podría ser el de Karmabox).
+- **El webhook general de la app API Iberica es de Karmabox** (un n8n): están
+  montando un sistema de partes en el que los técnicos hablan por WhatsApp y se
+  graba el parte. **No se toca.** Marta usa un webhook propio por cuenta de
+  WhatsApp (`override_callback_uri`), empezando por el 674. Antes de rotar
+  `META_APP_SECRET` hay que avisar a Karmabox, por si su n8n comprueba la
+  firma. El reparto de partes de la app interna tiene que coordinarse con su
+  sistema para no hacer dos veces lo mismo.
 
 ### Números del equipo (coexistencia): lo investigado
 Noemí tenía razón: **no basta con que Woztell «quite su acceso»**. Según la
