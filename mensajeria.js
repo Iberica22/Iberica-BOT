@@ -25,6 +25,18 @@ const NUMEROS = [
     interruptor: "MENSAJERIA_674", varPhoneId: "META_PHONE_ID_CAMPANAS", waba: process.env.META_WABA_ID_674 || "2331682640912866" },
   { clave: "661", nombre: "661 66 59 29 (soporte)", canal: "69fda40ba6876fcf26d5407f",
     interruptor: "MENSAJERIA_661", varPhoneId: "META_PHONE_ID_SOPORTE", waba: process.env.META_WABA_ID_661 || "1492960749236468" },
+  // Números del equipo (coexistencia: app del móvil + API). La cuenta del 670
+  // está en el negocio «Iberica Seguridad», no en Ibérica Security & Service.
+  { clave: "noe", nombre: "670 71 02 02 (Noe)", canal: "69af0932bd6b88aaf5da3887",
+    interruptor: "MENSAJERIA_NOE", varPhoneId: "META_PHONE_ID_NOE", waba: process.env.META_WABA_ID_NOE || "461535437042546" },
+  { clave: "mari", nombre: "674 16 38 17 (Mari)", canal: "69a6981752ac843492cb9ed5",
+    interruptor: "MENSAJERIA_MARI", varPhoneId: "META_PHONE_ID_MARI", waba: process.env.META_WABA_ID_MARI || "1516798716276461" },
+  { clave: "jose", nombre: "674 16 38 18 (José)", canal: "69af0e9ee1c709083b065b8a",
+    interruptor: "MENSAJERIA_JOSE", varPhoneId: "META_PHONE_ID_JOSE", waba: process.env.META_WABA_ID_JOSE || "897741630854606" },
+  { clave: "isabel", nombre: "664 65 82 54 (Isabel)", canal: "69bd11ce7614bf4b4d6f2d3c",
+    interruptor: "MENSAJERIA_ISABEL", varPhoneId: "META_PHONE_ID_ISABEL", waba: process.env.META_WABA_ID_ISABEL || "542790878908274" },
+  { clave: "nieves", nombre: "663 30 34 61 (Nieves)", canal: "69c3a0276c369daa9f0bbf81",
+    interruptor: "MENSAJERIA_NIEVES", varPhoneId: "META_PHONE_ID_NIEVES", waba: process.env.META_WABA_ID_NIEVES || "1223220486095146" },
 ];
 
 const versionGraph = () => process.env.META_GRAPH_VERSION || "v23.0";

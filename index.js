@@ -4803,7 +4803,7 @@ app.post("/admin/api/mensajeria/suscribir/:clave", authAdmin, async (req, res) =
 app.post("/admin/api/mensajeria/prueba", authAdmin, async (req, res) => {
   const n = mensajeria.NUMEROS.find((x) => x.clave === String(req.body?.numero || ""));
   const tel = String(req.body?.tel || "").replace(/\D/g, "");
-  if (!n || tel.length < 9) return res.status(400).json({ ok: false, error: "hace falta numero (674/661) y tel" });
+  if (!n || tel.length < 9) return res.status(400).json({ ok: false, error: "hace falta numero (674, 661, noe, mari, jose, isabel, nieves) y tel" });
   if (!mensajeria.esMeta(n.canal)) return res.status(400).json({ ok: false, error: `el ${n.clave} sigue en Woztell (${n.interruptor} no es «meta» o faltan claves)` });
   const destino = tel.length === 9 ? `34${tel}` : tel;
   const r = req.body.plantilla
