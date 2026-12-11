@@ -5975,7 +5975,18 @@ async function manejarWebhook(req, res) {
     res.status(500).json({ error: "Error interno del servidor" });
   }
 }
-app.post("/webhook", manejarWebhook);
+// Mientras Woztell siga conectado a un número que ya va por Meta, los dos
+// avisan del mismo mensaje: se atiende solo el del proveedor activo, para que
+// Marta no conteste dos veces (y al volver a Woztell, al revés).
+app.post("/webhook", (req, res) => {
+  const canal = req.body?.channel || req.body?.channelId;
+  if (canal && mensajeria.esMeta(canal)) {
+    eventosRecientes.unshift({ ts: new Date().toISOString(), ignorado: "canal en Meta: evento de Woztell no atendido", body: req.body });
+    if (eventosRecientes.length > 80) eventosRecientes.pop();
+    return res.sendStatus(200);
+  }
+  return manejarWebhook(req, res);
+});
 
 // ── Webhook de Meta (WhatsApp Cloud API) ─────────────────────
 // Verificación al darlo de alta en Meta: devuelve hub.challenge si la
@@ -6010,6 +6021,10 @@ app.post("/webhook/meta", async (req, res) => {
     if (ev.messageId && idsMetaVistos.has(idEv)) continue;
     if (ev.messageId) idsMetaVistos.set(idEv, Date.now());
     if (idsMetaVistos.size > 5000) for (const [k, ts] of idsMetaVistos) if (Date.now() - ts > 24 * 3600 * 1000) idsMetaVistos.delete(k);
+    if (!mensajeria.esMeta(ev.channel)) {
+      console.log(`[Meta] Evento del canal ${ev.channel} ignorado: ese número sigue en Woztell`);
+      continue;
+    }
     try { await manejarWebhook({ body: ev }, resNula); }
     catch (e) { console.error("[Meta] Error procesando evento:", e.message); }
   }
