@@ -277,11 +277,57 @@ async function infoNumero(clave) {
   return res.data;
 }
 
+// Diagnóstico de permisos: qué ve el token sobre la cuenta de un número y en
+// qué llamada exacta falla. Nunca devuelve el token ni el secreto.
+async function diagnostico(clave) {
+  const n = NUMEROS.find((x) => x.clave === clave);
+  if (!n) throw new Error(`número ${clave} desconocido`);
+  if (!process.env.META_TOKEN) throw new Error("falta META_TOKEN");
+  const h = { headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 15000 };
+  const err = (e) => {
+    const x = e.response?.data?.error;
+    return x ? { error: { codigo: x.code, subcodigo: x.error_subcode, tipo: x.type, mensaje: x.message, mensajeUsuario: x.error_user_msg } }
+      : { error: { mensaje: e.message } };
+  };
+  const paso = (ruta, params) => axiosRef.get(urlGraph(ruta), { ...h, params }).then((r) => ({ ok: true, datos: r.data })).catch((e) => ({ ok: false, ...err(e) }));
+  const out = { numero: n.nombre, waba: n.waba, phoneId: process.env[n.varPhoneId] || null };
+
+  // 1) El token: tipo, app, caducidad, permisos y a qué cuentas llega cada permiso
+  const appId = process.env.META_APP_ID || "1631381287990317";
+  if (process.env.META_APP_SECRET) {
+    const t = await axiosRef.get(urlGraph("debug_token"), { params: { input_token: process.env.META_TOKEN, access_token: `${appId}|${process.env.META_APP_SECRET}` }, timeout: 15000 })
+      .then((r) => r.data?.data || {}).catch((e) => err(e));
+    if (t.error) out.token = t;
+    else {
+      const granular = (t.granular_scopes || []).map((g) => ({ permiso: g.scope, cuentas: g.target_ids || "todas" }));
+      out.token = {
+        valido: t.is_valid, tipo: t.type, app: t.application, appId: t.app_id,
+        caduca: t.expires_at ? (t.expires_at === 0 ? "nunca" : new Date(t.expires_at * 1000).toISOString()) : "nunca",
+        permisos: t.scopes, granular,
+        llegaAEstaCuenta: granular.filter((g) => /whatsapp/.test(g.permiso)).map((g) => ({ permiso: g.permiso, incluyeEstaCuenta: g.cuentas === "todas" || g.cuentas.includes(n.waba) })),
+      };
+    }
+  } else out.token = { aviso: "sin META_APP_SECRET no se puede inspeccionar el token" };
+
+  // 2) Llamadas a la cuenta y al número, una a una
+  out.cuenta = await paso(n.waba, { fields: "id,name,currency,account_review_status,owner_business_info,business_verification_status" });
+  out.numeros = await paso(`${n.waba}/phone_numbers`, { fields: "id,display_phone_number,verified_name,status,platform_type,code_verification_status" });
+  out.appsSuscritas = await paso(`${n.waba}/subscribed_apps`);
+  out.plantillas = await paso(`${n.waba}/message_templates`, { fields: "name,status", limit: 3 });
+  if (out.phoneId) out.telefono = await paso(out.phoneId, { fields: "display_phone_number,verified_name,status,platform_type,code_verification_status,quality_rating" });
+  out.yo = await paso("me", { fields: "id,name" });
+
+  // 3) Lectura rápida
+  const fallos = ["cuenta", "numeros", "appsSuscritas", "plantillas", "telefono"].filter((k) => out[k] && !out[k].ok);
+  out.resumen = fallos.length ? `fallan: ${fallos.join(", ")}` : "el token llega a la cuenta y al número";
+  return out;
+}
+
 let axiosRef = null;
 module.exports = function crearMensajeria({ axios }) {
   axiosRef = axios;
   return { NUMEROS, esMeta, estado, enviarRespuestas, enviarTexto, enviarPlantilla,
-    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero };
+    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero, diagnostico };
 };
 // Para las pruebas
 module.exports._internos = { aMensajeMeta, mensajeAEvento, eventosDesdeMeta, firmaValida, verificarSuscripcion, esMeta, numeroPorCanal };

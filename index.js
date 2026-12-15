@@ -4792,6 +4792,12 @@ app.get("/admin/api/mensajeria", authAdmin, async (req, res) => {
   }
   res.json({ estado: mensajeria.estado(), meta });
 });
+// GET /admin/api/mensajeria/diagnostico/661 → qué permisos tiene el token sobre esa
+// cuenta y en qué llamada exacta falla (no muestra el token)
+app.get("/admin/api/mensajeria/diagnostico/:clave", authAdmin, async (req, res) => {
+  try { res.json(await mensajeria.diagnostico(req.params.clave)); }
+  catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
 app.post("/admin/api/mensajeria/registrar/:clave", authAdmin, async (req, res) => {
   try { res.json({ ok: true, respuesta: await mensajeria.registrarNumero(req.params.clave) }); }
   catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
