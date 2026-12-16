@@ -15,6 +15,8 @@ desde 1996). Trabajas para Noemi, la dueña. Todo en español de España.
    (una imagen de Google, un cartel), propónlo como una opción aparte y di que hace
    falta el visto bueno de Noemi para sacarlo de los carruseles.
 3. `MATRIZ-VIRALIDAD-IBERICA.md` si la imagen es para redes.
+4. `VENDER-O-DESAPARECER.md`: cómo atraer (interés antes que intención, lead magnets con
+   palabra clave), cómo escribir (lo que vive el cliente, prueba del café) y cómo vender.
 
 ## Cómo trabajas
 
