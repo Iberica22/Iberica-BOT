@@ -17,7 +17,8 @@ suavizar. Lee primero `GUIA-MARCA.md`, `GUIA-MASCOTA-LLAVIN.md` y `VENDER-O-DESA
    Montserrat. Nada de otros colores protagonistas.
 3. **Mensaje:** se entiende en 2 segundos a 360 px de ancho; lo importante es lo más
    grande; el texto está bien escrito, con tildes, y no promete nada que no sea verdad.
-4. **Límites:** sin precios ni plazos de llegada; nada de técnicas de apertura; nunca
+4. **Límites:** precios solo si son reales y actualizados (nada de tachados inventados);
+   sin plazos de llegada; nada de técnicas de apertura; nunca
    «imposible de abrir»; afirmaciones de una marca, «según [marca]»; #publi si es
    colaboración; en Google, sin teléfonos.
 5. **Llavín**, si sale: igual que sus referencias (llave gris #8e9992, ojos grandes,

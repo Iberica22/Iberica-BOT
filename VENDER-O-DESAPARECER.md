@@ -35,9 +35,10 @@ Resumen propio de los apuntes del evento «Vender o desaparecer» de BIG school 
 - **Añadir del curso:** ante "quizá más adelante", responder "Perfecto. Cuando sea el momento, escríbeme y lo vemos" en vez de prometer otra llamada. Para quedar, dar dos opciones concretas de día u hora.
 - **Prioridad:** dedicar más tiempo a los presupuestos grandes y de comunidades (el cliente más importante) que a perseguir todos por igual.
 
-### Precio: choque con la guía de marca
-- **El curso dice "nunca ocultes el precio",** pero la guía de marca prohíbe poner precios en el contenido. **Manda la guía de marca hasta que Noemi diga otra cosa.** Se puede proponer como prueba, por ejemplo con precios "desde" en servicios cerrados como el cambio de bombín.
-- **En la conversación con el cliente (llamada o WhatsApp) sí se aplica:** el precio se dice pronto, en cuanto se sabe que se le puede ayudar.
+### Precio
+- **Decisión de Noemi (16/12/2026): manda el curso.** Los precios se enseñan en el contenido, siempre
+  reales y actualizados, con «desde X €» cuando depende del caso. `GUIA-MARCA.md` ya está cambiada.
+- En la conversación (llamada o WhatsApp) el precio se dice pronto, en cuanto se sabe que se puede ayudar.
 
 ## Parte general del curso
 
