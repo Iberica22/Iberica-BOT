@@ -3,6 +3,7 @@
 Cerrajería y seguridad en Almería. Dueña: Noemi. Todo en español de España.
 
 Antes de crear contenido, textos de venta o mensajes a clientes, lee:
+- `DIRECTOR-CREATIVO.md`: cómo trabajar como director creativo (tres rutas, recomendar una, Noemi aprueba antes de producir).
 - `GUIA-MARCA.md`: logo, colores, letra y lo que nunca va. Manda sobre todo lo demás.
 - `GUIA-MASCOTA-LLAVIN.md`: Llavín.
 - `MATRIZ-VIRALIDAD-IBERICA.md`: contenido para redes.
