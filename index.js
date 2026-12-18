@@ -7,10 +7,26 @@ require("dotenv").config();
 const express = require("express");
 const axios = require("axios");
 const OpenAI = require("openai");
+// Capa de mensajería: cada número sale por Woztell o por Meta (ver mensajeria.js)
+const mensajeria = require("./mensajeria")({ axios });
+// Base de datos de la app interna (Postgres): guarda cada mensaje para la bandeja
+const db = require("./db");
+db.iniciar();
+// Todo lo que sale por la capa de mensajería queda guardado como mensaje de
+// Marta (salvo los avisos internos al equipo, que no son conversaciones).
+{
+  const enviarOriginal = mensajeria.enviarRespuestas;
+  mensajeria.enviarRespuestas = async (body, opciones = {}) => {
+    const r = await enviarOriginal(body, opciones);
+    try { guardarSalidaEnBD(body, opciones, r); } catch (_) {}
+    return r;
+  };
+}
 
 const app = express();
 // Parsear JSON con o sin Content-Type correcto (Woztell puede omitirlo)
-app.use(express.json({ type: "*/*", limit: "2mb" }));
+// verify: guarda el cuerpo crudo para comprobar la firma de los webhooks de Meta
+app.use(express.json({ type: "*/*", limit: "2mb", verify: (req, _res, buf) => { req.cuerpoCrudo = buf; } }));
 app.use(express.urlencoded({ extended: true }));
 app.use('/static', require('express').static(require('path').join(__dirname, 'public')));
 
@@ -637,6 +653,8 @@ async function obtenerPlataformaCanal(channelId) {
 // 4 contactos por minuto; el resto queda reintentable para el siguiente sondeo.
 let creacionesMiembro = [];
 async function buscarOCrearMiembroWoztell(channelId, telefono, nombre) {
+  // En los números que ya van por Meta no hay «members»: se escribe al teléfono
+  if (mensajeria.esMeta(channelId)) return { memberId: String(telefono).replace(/\D/g, ""), creado: false };
   const q = await graphqlWoztell(
     `query getMemberId($channelId: ID, $externalId: ID) {
        apiViewer { member(channelId: $channelId, externalId: $externalId) { _id } }
@@ -863,8 +881,7 @@ async function alertarPlantillaRota(nombre, detalle) {
 async function enviarPlantillaWoztell(telefono, elementName, parametros, idioma = "es") {
   const estado = conversaciones[telefono];
   try {
-    const res = await axios.post(
-      `https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`,
+    const res = await mensajeria.enviarRespuestas(
       {
         channelId: estado.channelId,
         memberId:  estado.memberId,
@@ -874,7 +891,8 @@ async function enviarPlantillaWoztell(telefono, elementName, parametros, idioma 
           languageCode: idioma,
           components: [{ type: "body", parameters: (parametros || []).map((t) => ({ type: "text", text: String(t) })) }],
         }],
-      }
+      },
+      { telefono }
     );
     registrarWamidsEnvio(res.data);
     const ok = res.data?.ok === 1 && res.data?.sendResult?.result?.[0]?.ok !== 0;
@@ -1964,10 +1982,7 @@ async function enviarNotificacionAgente(destinatario, datos) {
       ],
     }],
   };
-  const enviar = async (payload) => axios.post(
-    `https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`,
-    payload
-  );
+  const enviar = async (payload) => mensajeria.enviarRespuestas(payload, { telefono: destinatario.telefono });
 
   try {
     const res = await enviar(body);
@@ -2479,10 +2494,7 @@ async function enviarMensaje(telefono, mensaje) {
   console.log(`[Woztell] Body:`, JSON.stringify(body));
 
   try {
-    const res = await axios.post(
-      `https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`,
-      body
-    );
+    const res = await mensajeria.enviarRespuestas(body, { telefono });
     console.log(`[Woztell] HTTP ${res.status} | Response:`, JSON.stringify(res.data));
     registrarWamidsEnvio(res.data);
 
@@ -4111,9 +4123,9 @@ async function enviarCap(lead, mensaje) {
   // bot se pausaría a sí mismo en plena cualificación.
   registrarEnvioBot(lead.telefono, mensaje);
   try {
-    const res = await axios.post(
-      `https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`,
-      { channelId: lead.channelId, memberId: lead.memberId, response: [{ type: "TEXT", text: mensaje }] }
+    const res = await mensajeria.enviarRespuestas(
+      { channelId: lead.channelId, memberId: lead.memberId, response: [{ type: "TEXT", text: mensaje }] },
+      { telefono: lead.telefono }
     );
     registrarWamidsEnvio(res.data);
     console.log(`[Captación] ✅ → ${lead.telefono}: "${mensaje.slice(0, 50)}..."`);
@@ -4135,9 +4147,9 @@ async function notificarLeadPuertas(datos) {
       `📷 Fotos: ${datos.fotos ? "sí" : "no"}\n` +
       `📢 Origen: ${datos.origen || "—"}\n\n` +
       `Atiéndelo desde el inbox de Woztell.`;
-    const res = await axios.post(
-      `https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`,
-      { channelId: dest.channelId, memberId: dest.memberId, response: [{ type: "TEXT", text: texto }] }
+    const res = await mensajeria.enviarRespuestas(
+      { channelId: dest.channelId, memberId: dest.memberId, response: [{ type: "TEXT", text: texto }] },
+      { telefono: dest.telefono }
     );
     registrarWamidsEnvio(res.data);
     console.log(`[Captación] ✅ Aviso de lead enviado a ${dest.nombre}`);
@@ -4766,6 +4778,60 @@ app.get("/admin/api/eventos", authAdmin, (req, res) => {
   res.json({ total: eventos.length, eventos });
 });
 
+// ── Mensajería Woztell/Meta: estado y pruebas ────────────────
+// GET  /admin/api/mensajeria                → por dónde sale cada número (y datos de Meta)
+// POST /admin/api/mensajeria/registrar/674  → conecta el número a la Cloud API (PIN en META_PIN_674)
+// POST /admin/api/mensajeria/suscribir/674  → que Meta mande los mensajes del 674 a /webhook/meta
+//      (dirección propia solo para la cuenta del 674; el webhook general de la app no se toca)
+// POST /admin/api/mensajeria/prueba  { numero: "674", tel, texto } o { numero, tel, plantilla, parametros, idioma }
+app.get("/admin/api/mensajeria", authAdmin, async (req, res) => {
+  const meta = {};
+  for (const n of mensajeria.NUMEROS) {
+    try { meta[n.clave] = await mensajeria.infoNumero(n.clave); }
+    catch (e) { meta[n.clave] = { error: e.response?.data?.error?.message || e.message }; }
+  }
+  res.json({ estado: mensajeria.estado(), meta });
+});
+// GET /admin/api/mensajeria/diagnostico/661 → qué permisos tiene el token sobre esa
+// cuenta y en qué llamada exacta falla (no muestra el token)
+app.get("/admin/api/mensajeria/diagnostico/:clave", authAdmin, async (req, res) => {
+  try { res.json(await mensajeria.diagnostico(req.params.clave)); }
+  catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
+app.post("/admin/api/mensajeria/registrar/:clave", authAdmin, async (req, res) => {
+  try { res.json({ ok: true, respuesta: await mensajeria.registrarNumero(req.params.clave) }); }
+  catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
+});
+// Verificación del número (si Meta dice NOT_VERIFIED):
+//   POST /admin/api/mensajeria/pedir-codigo/674?metodo=SMS   (o VOICE: llamada)
+//   POST /admin/api/mensajeria/verificar-codigo/674  { "codigo": "123456" }
+app.post("/admin/api/mensajeria/pedir-codigo/:clave", authAdmin, async (req, res) => {
+  try { res.json({ ok: true, respuesta: await mensajeria.pedirCodigo(req.params.clave, req.query.metodo || req.body?.metodo) }); }
+  catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
+});
+app.post("/admin/api/mensajeria/verificar-codigo/:clave", authAdmin, async (req, res) => {
+  try { res.json({ ok: true, respuesta: await mensajeria.verificarCodigo(req.params.clave, req.body?.codigo) }); }
+  catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
+});
+app.post("/admin/api/mensajeria/suscribir/:clave", authAdmin, async (req, res) => {
+  // Dirección propia para esa cuenta: META_WEBHOOK_URL o la de este servidor
+  const url = process.env.META_WEBHOOK_URL || `https://${req.get("host")}/webhook/meta`;
+  try { res.json({ ok: true, ...(await mensajeria.suscribirApp(req.params.clave, req.query.general ? null : url)) }); }
+  catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }
+});
+app.post("/admin/api/mensajeria/prueba", authAdmin, async (req, res) => {
+  const n = mensajeria.NUMEROS.find((x) => x.clave === String(req.body?.numero || ""));
+  const tel = String(req.body?.tel || "").replace(/\D/g, "");
+  if (!n || tel.length < 9) return res.status(400).json({ ok: false, error: "hace falta numero (674, 661, noe, mari, jose, isabel, nieves) y tel" });
+  if (!mensajeria.esMeta(n.canal)) return res.status(400).json({ ok: false, error: `el ${n.clave} sigue en Woztell (${n.interruptor} no es «meta» o faltan claves)` });
+  const destino = tel.length === 9 ? `34${tel}` : tel;
+  const r = req.body.plantilla
+    ? await mensajeria.enviarPlantilla(n.canal, destino, req.body.plantilla, req.body.parametros || [], req.body.idioma || "es", destino)
+    : await mensajeria.enviarTexto(n.canal, destino, String(req.body.texto || "Prueba de Marta"), destino);
+  registrarWamidsEnvio(r.data);
+  res.json({ proveedor: mensajeria.esMeta(n.canal) ? "meta" : "woztell", respuesta: r.data });
+});
+
 // ── Prueba de la llamada de aviso desde el navegador ─────────
 // GET /admin/api/test-llamada           → llama al teléfono de turno
 // GET /admin/api/test-llamada?tel=34... → llama a ese número
@@ -5308,6 +5374,30 @@ app.get("/admin/api/aprender-woztell", authAdmin, async (req, res) => {
     nota: (process.env.ESTILO_OFICINA || "").toLowerCase() === "auto" ? "Marta usa la guía aprendida tal cual" : "Marta usa la guía revisada a mano (guiaEnUso); la aprendida de los chats queda solo como referencia" });
 });
 
+// ── Estudio: qué señales del chat predicen un cliente «caliente» ──
+// /admin/api/estudio-temperatura?dias=120 (lanza) y /admin/api/estudio-temperatura
+// (estado y resultado). Solo cifras agregadas, sin datos de clientes.
+let estudioTemperatura = null;
+app.get("/admin/api/estudio-temperatura", authAdmin, async (req, res) => {
+  if (!estudioTemperatura) {
+    estudioTemperatura = require("./estudio-temperatura")({
+      historialWoztell, autorChatWoztell, textoChatWoztell, graphqlWoztell, zohoGet, actividad, conversaciones,
+      canales: [...CANALES_EQUIPO, CANAL_SOPORTE_MARTA], nombresCanales: CANALES_AGENTES, redisSet,
+    });
+  }
+  const e = estudioTemperatura.estado;
+  if (req.query.dias && !["leyendo", "cruzando con Zoho"].includes(e.estado)) {
+    const dias = Math.min(365, Math.max(14, parseInt(req.query.dias, 10) || 120));
+    estudioTemperatura.lanzar(dias).catch((err) => { e.estado = "error"; e.error = String(err.message).slice(0, 300); });
+    return res.json({ ok: true, lanzado: true, dias, mira: "/admin/api/estudio-temperatura en unos minutos" });
+  }
+  if (!e.resultado && req.query.ultimo !== "0") {
+    const guardado = await redisGet("iberica:estudioTemperatura").catch(() => null);
+    if (guardado) return res.json({ ok: true, estado: e.estado, guardado });
+  }
+  res.json({ ok: true, ...e, ts: e.ts ? new Date(e.ts).toLocaleString("es-ES", { timeZone: "Europe/Madrid", hour12: false }) : null });
+});
+
 // ── Canales visibles en Woztell (diagnóstico) ────────────────
 // Lista los canales reales con sus IDs exactos, para configurar
 // WOZTELL_CHANNEL_ID sin teclear a mano (un ID mal copiado rompe la
@@ -5531,7 +5621,66 @@ app.get("/health", (req, res) => {
 });
 
 // ── Webhook de Woztell ───────────────────────────────────────
-app.post("/webhook", async (req, res) => {
+// ── Guardado en la base de datos (bandeja de la app interna) ──
+// Nunca bloquea ni rompe el flujo de Marta: se lanza sin esperar.
+const PLANTILLAS_INTERNAS = /^(nuevo_parte_urgencia|aviso_interno_marta|alerta_detractor_interno)$/;
+const TIPOS_BD = { TEXT: "texto", IMAGE: "foto", DOCUMENT: "documento", MEDIA: "archivo", AUDIO: "audio", VIDEO: "video" };
+function telefonoInterno(tel) {
+  const d = String(tel || "").replace(/\D/g, "");
+  return !!NOMBRES_AGENTES[d] || Object.values(NOTIFICACIONES_CONFIG || {}).some((x) => x?.telefono === d);
+}
+function guardarSalidaEnBD(body, opciones, r) {
+  const tel = /^\d{8,15}$/.test(String(body?.memberId || "")) ? String(body.memberId) : String(opciones?.telefono || "").replace(/\D/g, "");
+  if (!tel || telefonoInterno(tel)) return;
+  const resultados = r?.data?.sendResult?.result || [];
+  (body.response || []).forEach((item, i) => {
+    const tipo = String(item?.type || "").toUpperCase();
+    if (tipo === "TEMPLATE" && PLANTILLAS_INTERNAS.test(item.elementName || "")) return;
+    const res = resultados[i] || resultados[0] || {};
+    const wamid = res?.messageEvent?.messageId || res?.result?.messages?.[0]?.id || null;
+    const parametros = (item.components || []).flatMap((c) => (c.parameters || []).map((p) => p.text)).filter(Boolean);
+    db.guardarMensaje({
+      canal: body.channelId, telefono: tel, autor: opciones?.autor || "marta", autorNombre: opciones?.autorNombre || "Marta",
+      tipo: tipo === "TEMPLATE" ? "plantilla" : "texto",
+      texto: tipo === "TEMPLATE" ? `Plantilla «${item.elementName}»${parametros.length ? ": " + parametros.join(" · ") : ""}` : item.text,
+      wamid, estado: res?.ok === 0 ? "fallido" : "enviado", proveedor: r?.data?.proveedor || "woztell",
+    });
+  });
+}
+function guardarEventoEnBD(body) {
+  const tipo = String(body?.type || "").toUpperCase();
+  const eventType = String(body?.eventType || "").toUpperCase();
+  const canal = body?.channel || body?.channelId;
+  const wamid = body?.data?.messageId || body?.messageId || body?.messageEvent?.messageId || null;
+  if (["SENT", "DELIVERED", "READ", "FAILED"].includes(tipo)) {
+    const estados = { SENT: "enviado", DELIVERED: "entregado", READ: "leido", FAILED: "fallido" };
+    if (wamid) db.actualizarEstado(wamid, estados[tipo]);
+    return;
+  }
+  if (!canal || NOMBRES_AGENTES[body?.from]) return;
+  const texto = body?.data?.text || body?.data?.caption || body?.data?.title || "";
+  const media = body?.data?.mediaId || body?.data?.url ? { mediaId: body.data.mediaId || null, url: body.data.url || null, mime: body.data.mimeType || null } : null;
+  if (eventType === "INBOUND") {
+    if (!TIPOS_BD[tipo] && tipo !== "MEDIA" && !media) return;
+    if (!body?.from) return;
+    db.guardarMensaje({ canal, telefono: body.from, nombre: body?.data?.nombrePerfil, autor: "cliente",
+      tipo: TIPOS_BD[tipo] || "archivo", texto, media, wamid, proveedor: body?.proveedor || "woztell" });
+  } else {
+    // Mensaje escrito por una persona (móvil o bandeja de Woztell). Los ecos
+    // de envíos de Marta llevan su mismo wamid y no se duplican.
+    const t = extraerTextoEvento(body);
+    if (!t || (wamid && wamidsBot.has(wamid))) return;
+    const tel = body?.to || body?.data?.to || body?.data?.messages?.[0]?.to || body?.messageEvent?.to;
+    if (!tel || !/^\d{8,15}$/.test(String(tel)) || telefonoInterno(tel)) return;
+    if (!wamid && esEnvioDelBot(String(tel), t)) return;
+    db.guardarMensaje({ canal, telefono: String(tel), autor: "persona", autorNombre: body?.admin?.name || CANALES_AGENTES[canal] || "Oficina",
+      tipo: "texto", texto: t, wamid, proveedor: body?.proveedor || "woztell" });
+  }
+}
+
+// Manejador de eventos con la forma de Woztell. Lo usan el webhook de Woztell
+// y, traducidos por mensajeria.js, los eventos de Meta.
+async function manejarWebhook(req, res) {
   try {
     // Guardar el evento crudo para diagnóstico (GET /admin/api/eventos)
     eventosRecientes.unshift({ ts: new Date().toISOString(), body: req.body });
@@ -5550,6 +5699,7 @@ app.post("/webhook", async (req, res) => {
     }
     const tipo       = (req.body?.type || "").toUpperCase();
     const eventType  = (req.body?.eventType || "").toUpperCase();
+    try { guardarEventoEnBD(req.body); } catch (e) { console.error("[BD] Evento:", e.message); }
 
     // Solo procesamos mensajes ENTRANTES del cliente.
     // - eventType !== "INBOUND": mensajes OUTBOUND (los que el propio bot envía)
@@ -5924,6 +6074,62 @@ app.post("/webhook", async (req, res) => {
   } catch (err) {
     console.error("[Webhook] Error inesperado:", err.message);
     res.status(500).json({ error: "Error interno del servidor" });
+  }
+}
+// Mientras Woztell siga conectado a un número que ya va por Meta, los dos
+// avisan del mismo mensaje: se atiende solo el del proveedor activo, para que
+// Marta no conteste dos veces (y al volver a Woztell, al revés).
+app.post("/webhook", (req, res) => {
+  const canal = req.body?.channel || req.body?.channelId;
+  // Los mensajes que escribe una persona desde la bandeja de Woztell (eventos
+  // que no son INBOUND) sí se atienden: Marta tiene que callarse igual.
+  if (canal && mensajeria.esMeta(canal) && String(req.body?.eventType || "").toUpperCase() === "INBOUND") {
+    eventosRecientes.unshift({ ts: new Date().toISOString(), ignorado: "canal en Meta: evento de Woztell no atendido", body: req.body });
+    if (eventosRecientes.length > 80) eventosRecientes.pop();
+    return res.sendStatus(200);
+  }
+  return manejarWebhook(req, res);
+});
+
+// ── Webhook de Meta (WhatsApp Cloud API) ─────────────────────
+// Verificación al darlo de alta en Meta: devuelve hub.challenge si la
+// palabra coincide con META_VERIFY_TOKEN.
+app.get("/webhook/meta", (req, res) => {
+  const reto = mensajeria.verificarSuscripcion(req.query);
+  if (reto === null) return res.sendStatus(403);
+  console.log("[Meta] ✅ Webhook verificado");
+  res.status(200).send(reto);
+});
+
+// Eventos de Meta: se comprueba la firma, se responde 200 enseguida (Meta
+// reintenta si tardamos) y cada evento se procesa como uno de Woztell.
+const idsMetaVistos = new Map();
+const resNula = { sendStatus: () => resNula, status: () => resNula, json: () => resNula, send: () => resNula };
+app.post("/webhook/meta", async (req, res) => {
+  if (!mensajeria.firmaValida(req.cuerpoCrudo, req.get("x-hub-signature-256"))) {
+    console.warn("[Meta] ⛔ Webhook con firma no válida (¿falta META_APP_SECRET?)");
+    return res.sendStatus(401);
+  }
+  res.sendStatus(200);
+  let eventos = [];
+  try { eventos = mensajeria.eventosDesdeMeta(req.body); }
+  catch (e) { return console.error("[Meta] No se pudo leer el webhook:", e.message); }
+  for (const ev of eventos) {
+    if (ev.desconocido || ev.ignorado) {
+      console.log("[Meta] Evento sin procesar:", JSON.stringify(ev).slice(0, 300));
+      continue;
+    }
+    // Meta puede repetir el mismo evento: cada uno se procesa una vez
+    const idEv = `${ev.messageId}_${ev.type}_${ev.eventType}`;
+    if (ev.messageId && idsMetaVistos.has(idEv)) continue;
+    if (ev.messageId) idsMetaVistos.set(idEv, Date.now());
+    if (idsMetaVistos.size > 5000) for (const [k, ts] of idsMetaVistos) if (Date.now() - ts > 24 * 3600 * 1000) idsMetaVistos.delete(k);
+    if (!mensajeria.esMeta(ev.channel)) {
+      console.log(`[Meta] Evento del canal ${ev.channel} ignorado: ese número sigue en Woztell`);
+      continue;
+    }
+    try { await manejarWebhook({ body: ev }, resNula); }
+    catch (e) { console.error("[Meta] Error procesando evento:", e.message); }
   }
 });
 
@@ -6762,11 +6968,11 @@ const limpiarParam = (v) => String(v ?? "—").replace(/[\r\n\t]+/g, " · ").rep
 async function enviarAvisoInterno(destino, { origen, cliente, telefono, que }, datosRespaldo) {
   if (AVISO_INTERNO_TEMPLATE !== "off" && destino?.memberId) {
     try {
-      const res = await axios.post(`https://bot.api.woztell.com/sendResponses?accessToken=${process.env.WOZTELL_TOKEN}`, {
+      const res = await mensajeria.enviarRespuestas({
         channelId: destino.channelId, memberId: destino.memberId,
         response: [{ type: "TEMPLATE", elementName: AVISO_INTERNO_TEMPLATE, languageCode: "es",
           components: [{ type: "body", parameters: [origen, cliente, telefono, que].map((t) => ({ type: "text", text: limpiarParam(t) })) }] }],
-      });
+      }, { telefono: destino.telefono });
       registrarWamidsEnvio(res.data);
       if (res.data?.ok === 1 && res.data?.sendResult?.result?.[0]?.ok !== 0) return true;
       console.warn("[Avisos] aviso_interno_marta rechazada, uso la plantilla de siempre:", JSON.stringify(res.data?.sendResult?.result?.[0]?.error || res.data).slice(0, 200));

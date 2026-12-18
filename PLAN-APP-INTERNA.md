@@ -35,6 +35,65 @@ No contiene claves; todas viven en Railway o Cloudflare.
 4. El 674 tenía el aviso «Falta un método de pago válido» en Meta y un error
    de perfil en Woztell: resolver al pasarlo.
 
+### Decisiones y comprobaciones (10-12-2026)
+- **Opción B elegida:** los números del equipo también se conectan directamente
+  a Meta (coexistencia app + API), para mantener lo de hoy (llevar el teléfono
+  de quien está de baja, detectar que escribe una persona, aprendizaje, avisos
+  desde el 670) y quitar la cuota de Woztell.
+- **Todas las WABA son de Ibérica.** Woztell aparece como socio «Sanuker» y
+  paga con su línea de crédito: al irnos, cada WABA necesita su propio método
+  de pago.
+- App de Meta existente: **API Iberica** (ID 1631381287990317), del negocio
+  Ibérica Security & Service (verificado), con WhatsApp e Instagram.
+
+| Número | Quién | Negocio | WABA | Estado | Divisa | Pago hoy |
+|---|---|---|---|---|---|---|
+| 670 71 02 02 | Noe | Iberica Seguridad (sin verificar) | 461535437042546 | Conectado | USD | Sanuker |
+| 661 66 59 29 | Soporte (Marta) | Ibérica S&S | 1492960749236468 | Conectado | USD | Sanuker |
+| 674 09 66 10 | Campañas (Marta) | Ibérica S&S | 2331682640912866 | **Fuera de internet** | USD | Ninguno |
+| 674 16 38 17 | Mari | Ibérica S&S | 1516798716276461 | Conectado | EUR | Sanuker |
+| 674 16 38 18 | José | Ibérica S&S | 897741630854606 | Conectado | USD | Sanuker |
+| 664 65 82 54 | Isabel | Ibérica S&S | 542790878908274 | Conectado | USD | Sanuker |
+| 663 30 34 61 | Nieves | Ibérica S&S | 1223220486095146 | Conectado | USD | Sanuker |
+| 674 89 15 29 | Guardia | Ibérica S&S | 1459466708674341 | **Fuera de internet** | USD | Ninguno |
+| 672 69 21 71 | ¿? | Ibérica S&S | 1732504244379149 | Conectado | EUR | Ninguno |
+
+- Plantillas: las de Marta (presupuestos, reseñas, T3–T7, reactivación,
+  `aviso_interno_marta`) están en la WABA del 661; `nav26_*` en la del 674;
+  `aviso_interno_marta` también en la del 670 (como servicio). Las plantillas
+  son por WABA.
+- Aviso en la WABA del 661: 2 plantillas de servicio reclasificadas como
+  marketing.
+- El 672 69 21 71 también está en Woztell; falta saber de quién es (por sus
+  plantillas `aviso_asignacion`, `recordatorio_inicio` y
+  `aviso_autorizacion_danos_firmada`, podría ser el de Karmabox).
+- **El webhook general de la app API Iberica es de Karmabox** (un n8n): están
+  montando un sistema de partes en el que los técnicos hablan por WhatsApp y se
+  graba el parte. **No se toca.** Marta usa un webhook propio por cuenta de
+  WhatsApp (`override_callback_uri`), empezando por el 674. Antes de rotar
+  `META_APP_SECRET` hay que avisar a Karmabox, por si su n8n comprueba la
+  firma. El reparto de partes de la app interna tiene que coordinarse con su
+  sistema para no hacer dos veces lo mismo.
+
+### Números del equipo (coexistencia): lo investigado
+Noemí tenía razón: **no basta con que Woztell «quite su acceso»**. Según la
+documentación de Meta y de varios proveedores:
+- Un número en coexistencia no se puede desconectar por la API. Se desconecta
+  desde la app WhatsApp Business del móvil: Ajustes → Cuenta → Plataforma
+  empresarial → Desconectar.
+- Para cambiar de proveedor hay que **desconectarlo y volver a darlo de alta**
+  con el «Embedded Signup» del nuevo proveedor. Al volver a darlo de alta se
+  puede sincronizar el historial de hasta 6 meses, y hay 24 h para hacerlo.
+- Ese alta solo la pueden hacer **Tech Providers o Solution Partners** con la
+  app aprobada (acceso avanzado). Meta no deja claro si una empresa puede ser
+  su propio Tech Provider para sus propios números; hay que comprobarlo con
+  la app API Iberica (paso 10 de `PASO-META-674.md`).
+- En principio el 661 y el 674 no van en coexistencia (no se usan en un móvil), así que
+  no les afecta: nuestra app puede usarlos directamente.
+- Plan para el equipo: comprobar lo de Tech Provider y probar con **un solo
+  número**. Si sale mal, se vuelve a conectar con Woztell desde la misma
+  pantalla.
+
 ## 2. Qué hace hoy Woztell dentro de Marta (index.js, ~8.200 líneas)
 
 | Función | Dónde (index.js) | Sustituto |
@@ -110,18 +169,34 @@ Técnicos de calle: Cristóbal, Juan Antonio y Manolo (Manuel Ferré en Zoho).
 Lorenzo Estrella solo carpintería. Sebastián ya no está. La furgoneta 4063 JPP
 se vende. Campo de técnico en Zoho: `Operario` (picklist).
 
-## 6. Plan por fases
+## 6. Plan por fases (actualizado 11-12-2026)
 
-1. **Confirmar las consecuencias del punto 1** y comprobar que la WABA y las
-   plantillas son de Ibérica.
-2. **Capa de mensajería** Woztell/Meta y pasar el **674** primero (lo usa
-   solo Marta). Probar envío, recepción y plantillas.
-3. **Bandeja** mínima (lista de chats + conversación + contestar + pausar a
-   Marta).
-4. Pasar el **661** y los **avisos al equipo** (plantilla de utilidad).
-5. Pasar **Instagram** a la API de Meta.
-6. **Dar de baja Woztell.**
-7. Reparto de partes y turnos dentro de la app.
+Objetivo: **todos** los números fuera de Woztell para poder darse de baja.
+
+1. ~~Confirmar consecuencias y comprobar WABA~~ (hecho: opción B, WABA de Ibérica).
+2. ~~Capa de mensajería Woztell/Meta~~ (hecha). Cada número se pasa con
+   `MENSAJERIA_<NÚMERO>=meta` y se vuelve atrás quitándola. Mientras Woztell
+   siga conectado, Marta solo atiende al proveedor activo (sin respuestas dobles).
+3. **661** (no es coexistencia, ya conectado): dar acceso a «Marta API» sobre
+   su WABA, `META_PHONE_ID_SOPORTE`, webhook propio, `MENSAJERIA_661=meta`.
+4. **Prueba de coexistencia con UN número del equipo**: dar acceso a «Marta
+   API» sobre su WABA (que ya es de Ibérica y ya está conectada) y comprobar si
+   nuestra app puede enviar, recibir y ver lo que la persona escribe desde el
+   móvil (`smb_message_echoes`), **sin desconectar de Woztell**.
+   - Si funciona: el resto del equipo, uno a uno, igual.
+   - Si no: alta propia como Tech Provider (Embedded Signup de coexistencia),
+     que obliga a desconectar cada número en la app y volver a conectarlo.
+   - El 670 está en otro negocio («Iberica Seguridad», sin verificar): hay que
+     dar acceso a su WABA a Ibérica Security & Service o crear allí el usuario.
+   - Suscribir el campo `smb_message_echoes` en la app avisando antes a
+     Karmabox (su n8n usa el webhook general de la misma app).
+5. **Instagram** a la API de Meta (webhook de Instagram de la app).
+6. **Bandeja** mínima en la app interna (maqueta aprobada antes).
+7. **Pagos**: tarjeta propia en cada WABA que hoy paga la línea de Sanuker.
+8. **Baja de Woztell**: que quiten su app y su acceso de socio, **sin
+   desconectar los números**. Después, comprobar que todo sigue conectado.
+9. El 674 queda aparcado (sin verificar, sin uso) hasta que se use.
+10. Reparto de partes y turnos, coordinado con el sistema de Karmabox.
 
 ## 7. Reglas que se mantienen
 
