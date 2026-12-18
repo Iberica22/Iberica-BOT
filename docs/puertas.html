@@ -793,6 +793,26 @@ let opcionesActivas    = new Set();
 let catActiva          = 'fichet';
 let extrasManuales     = []; // [{concepto, importe}] — IVA incluido
 let descuentos         = { puerta:{v:0,t:'pct'}, paneles:{v:0,t:'pct'}, extras:{v:0,t:'pct'}, total:{v:0,t:'pct'} };
+// ── Puerta blindada: la hoja es de madera maciza, así que no lleva paneles.
+// Se elige el acabado de la cara exterior y de la interior, solo en madera
+// (sin aluminio, PVC ni tableros DM). Lo estándar (sapelly liso) va incluido;
+// lo demás, a consultar.
+const esBlindada = () => modeloSeleccionado?.cat === 'blindada';
+const CARAS_BLINDADA = {
+  'liso':        { nombre:'Cara lisa',                    desc:'Hoja de madera lisa. En sapelly va incluida' },
+  'dibujo':      { nombre:'Cara con dibujo (fresado)',     desc:'Rayas o dibujo fresado en la propia madera' },
+  'moldurado-s': { nombre:'Cara moldurada sencilla',       desc:'Molduras en la propia madera' },
+  'moldurado-d': { nombre:'Cara moldurada doble',          desc:'Doble moldura, más detalle decorativo' },
+  'especial':    { nombre:'Acabado especial',              desc:'Otra madera, lacado o diseño a medida: precio a consultar' },
+};
+const COLORES_BLINDADA = ['sapelly','roble','nogal','blanco'];
+function panelesDisponibles() {
+  if (!esBlindada()) return PANELES;
+  return PANELES.filter(p => CARAS_BLINDADA[p.id]).map(p => ({ ...p, ...CARAS_BLINDADA[p.id],
+    precio: p.id === 'liso' ? 0 : null, precioTxt: p.id === 'liso' ? 'Incluido en sapelly' : null }));
+}
+const nombreColor = (k) => esBlindada() && k === 'blanco' ? 'Lacado blanco' : (COLORES_PANEL[k]?.n || 'Blanco');
+
 // ── Configuración de panel por cara (exterior / interior) ────────────────────
 const LADOS = [ ['ext','Cara exterior'], ['int','Cara interior'] ];
 function nuevoPanelCfg() {
@@ -862,6 +882,7 @@ function estegaResumen(e) {
 // ── Precio y resumen por cara ─────────────────────────────────────────────────
 function precioLado(l) { // € IVA incl. · 0 = incluido · null = a consultar
   const c = panelCfg[l];
+  if (esBlindada()) return (c.id === 'liso' && c.color === 'sapelly') ? 0 : null;
   // Liso sin dibujo: incluido. Con dibujo siempre lleva suplemento
   // (SUPLEMENTO_DIBUJO; mientras no esté fijado, «a consultar»).
   if (c.id === 'liso') return 0;
@@ -883,6 +904,11 @@ function precioLado(l) { // € IVA incl. · 0 = incluido · null = a consultar
 }
 function resumenLado(l) {
   const c = panelCfg[l];
+  if (esBlindada()) {
+    const base = CARAS_BLINDADA[c.id]?.nombre || 'Cara lisa';
+    const extra = c.id === 'dibujo' ? ` ${DISENOS_PANEL[c.diseno] || ''}` : (c.id === 'moldurado-s' || c.id === 'moldurado-d') ? ` · ${MOLDURAS_PANEL[c.moldura||'recta']}` : '';
+    return c.id === 'especial' ? base : `${base}${extra} · ${nombreColor(c.color)}`;
+  }
   if (c.id === 'blinsur')   return `Tablero DM Blinsur ${blinsurResumen(c.blinsur)}`;
   if (c.id === 'indupanel') return `Panel Indupanel ${induResumen(c.indu)}`;
   if (c.id === 'estega')    return `Panel aluminio Estega ${estegaResumen(c.estega)}`;
@@ -1017,6 +1043,7 @@ function imgPanelLado(l) {
 
 function resumenCortoLado(l) {
   const c = panelCfg[l];
+  if (esBlindada()) return resumenLado(l);
   if (c.id === 'blinsur')   return `Blinsur ${c.blinsur.modelo}`;
   if (c.id === 'indupanel') return `Indupanel ${c.indu.modelo}`;
   if (c.id === 'estega')    return `Estega ${c.estega.modelo}`;
@@ -1059,7 +1086,7 @@ function renderPaneles() {
   zona.classList.add('visible');
   document.getElementById('panelLados').innerHTML = LADOS.map(([l, titulo]) => {
     const c = panelCfg[l];
-    const items = PANELES.map(p => `
+    const items = panelesDisponibles().map(p => `
       <div class="panel-item">
         <input type="radio" name="pan_${l}" id="pan_${l}_${p.id}"
           ${c.id===p.id?'checked':''}
@@ -1092,13 +1119,19 @@ function subPickerLado(l) {
   const fotoLinea = img ? `<div class="estegat-full panel-foto"><img src="${img}" alt="Modelo seleccionado" onerror="this.parentNode.style.display='none'"></div>` : '';
 
   if (['liso','dibujo','moldurado-s','moldurado-d'].includes(c.id)) {
-    const colores = ['liso','dibujo'].includes(c.id) ? COLORES_LISO : Object.keys(COLORES_PANEL);
+    const colores = esBlindada() ? COLORES_BLINDADA : ['liso','dibujo'].includes(c.id) ? COLORES_LISO : Object.keys(COLORES_PANEL);
     return `<div class="estegat-zona" style="display:block">
       <div class="estegat-full"><label style="font-size:12px;color:var(--gris-medio)">Color de la cara ${ladoTxt}:</label>
-      <select onchange="setColorPanel('${l}', this.value)" style="margin-left:6px">${colores.map(k=>`<option value="${k}" ${c.color===k?'selected':''}>${COLORES_PANEL[k].n}</option>`).join('')}</select></div>
+      <select onchange="setColorPanel('${l}', this.value)" style="margin-left:6px">${colores.map(k=>`<option value="${k}" ${c.color===k?'selected':''}>${nombreColor(k)}</option>`).join('')}</select></div>
       ${(() => {
         const boton = (sel, k, n, img, fn) => `<button type="button" title="${n}" onclick="${fn}('${l}','${k}')" style="background:${sel?'var(--dorado)':'#2a2a2a'};border:1px solid #555;border-radius:6px;padding:4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;width:74px"><img src="${img}" style="height:70px;width:auto;border-radius:3px" alt=""><span style="font-size:9px;line-height:1.1;color:${sel?'#111':'#ccc'}">${n}</span></button>`;
         const grid = (titulo, html) => `<div class="estegat-full" style="font-size:12px;color:var(--gris-medio);margin-top:6px">${titulo}</div><div class="estegat-full" style="display:flex;flex-wrap:wrap;gap:6px">${html}</div>`;
+        if (esBlindada()) {
+          const nota = `<div class="estegat-full" style="font-size:11px;color:var(--dorado);margin-top:4px">Hoja de madera maciza: el acabado se hace en la propia madera. Sapelly liso incluido; otra madera, lacado, dibujo o moldura: a consultar.</div>`;
+          if (c.id === 'liso') return nota;
+          if (c.id === 'dibujo') return nota + grid('Dibujo fresado en la madera:', Object.entries(DISENOS_PANEL).filter(([k])=>k!=='lisa').map(([k,n])=>boton(c.diseno===k,k,n,svgPanel('dibujo',c.color,k),'setDisenoPanel')).join(''));
+          return nota + grid('Moldura:', Object.entries(MOLDURAS_PANEL).map(([k,n])=>boton((c.moldura||'recta')===k,k,n,svgPanel(c.id,c.color,k),'setMolduraPanel')).join(''));
+        }
         if (c.id === 'liso') return `<div class="estegat-full" style="font-size:11px;color:var(--dorado);margin-top:4px">Incluido en blanco o sapelly. Si lo quiere con rayas o dibujo, elige «Panel con dibujo».</div>`;
         if (c.id === 'dibujo') return `<div class="estegat-full" style="font-size:11px;color:var(--dorado);margin-top:4px">Precio de la tarifa: Halga e Isoca como Estega (blanco); 2RH, 2RV, 1RV 2RH, 2RV 4RH y 104 como Blinsur. Diseño tienda y A–D: a consultar. Para otra madera o color, elige «Tablero DM decorado (Blinsur)».</div>` + grid('Dibujo (diseños estándar DM lacado y madera):', Object.entries(DISENOS_PANEL).filter(([k])=>k!=='lisa').map(([k,n])=>boton(c.diseno===k,k,n,svgPanel('dibujo',c.color,k),'setDisenoPanel')).join(''));
         return grid('Moldura:', Object.entries(MOLDURAS_PANEL).map(([k,n])=>boton((c.moldura||'recta')===k,k,n,svgPanel(c.id,c.color,k),'setMolduraPanel')).join(''));
@@ -1224,7 +1257,8 @@ function subPickerLado(l) {
 
 function setPanelLado(l, id) {
   panelCfg[l].id = id;
-  if (['liso','dibujo'].includes(id) && !COLORES_LISO.includes(panelCfg[l].color)) panelCfg[l].color = 'blanco';
+  if (esBlindada()) { if (!COLORES_BLINDADA.includes(panelCfg[l].color)) panelCfg[l].color = 'sapelly'; }
+  else if (['liso','dibujo'].includes(id) && !COLORES_LISO.includes(panelCfg[l].color)) panelCfg[l].color = 'blanco';
   if (id === 'dibujo' && (!panelCfg[l].diseno || panelCfg[l].diseno === 'lisa')) panelCfg[l].diseno = '2rh';
   renderPaneles(); actualizarTotal();
 }
@@ -1293,6 +1327,12 @@ function renderOpciones() {
 function seleccionar(id) {
   modeloSeleccionado = MODELOS.find(m=>m.id===id);
   panelCfg = { ext: nuevoPanelCfg(), int: nuevoPanelCfg() };
+  if (esBlindada()) { panelCfg.ext.color = 'sapelly'; panelCfg.int.color = 'sapelly'; }
+  const h2p = document.querySelector('#panelZona h2'), notap = document.querySelector('#panelZona .panel-nota');
+  if (h2p) h2p.textContent = esBlindada() ? 'Acabado de las caras' : 'Tipo de panel / acabado';
+  if (notap) notap.textContent = esBlindada()
+    ? 'La puerta blindada es una hoja de madera maciza: no lleva paneles de aluminio, PVC ni DM. El precio base incluye sapelly liso en las dos caras. Elige el acabado de la cara exterior y de la interior.'
+    : 'El precio base incluye panel liso estándar (sapelly o blanco) + tapajuntas en ambas caras. Configura por separado el acabado de la cara exterior y de la interior.';
   opcionesActivas.clear();
   resetExtrasDescuentos();
   renderModelos(); renderPaneles();
@@ -1499,11 +1539,13 @@ function actualizarTotal() {
   if (modeloSeleccionado && !sinPaneles()) {
     const partes = LADOS.map(([l]) => {
       const c = panelCfg[l];
-      if (c.id === 'liso') return null;
+      if (c.id === 'liso' && (!esBlindada() || c.color === 'sapelly')) return null;
       const p = precioLado(l);
       return `${l==='ext'?'Ext':'Int'}: ${resumenCortoLado(l)}${p ? ' +'+formatPrecio(p) : ' (consultar)'}`;
     }).filter(Boolean);
-    panelTxt.textContent = partes.length ? 'Panel · ' + partes.join(' · ') : 'Panel liso estándar en ambas caras';
+    panelTxt.textContent = esBlindada()
+      ? (partes.length ? 'Caras · ' + partes.join(' · ') : 'Sapelly liso en las dos caras')
+      : (partes.length ? 'Panel · ' + partes.join(' · ') : 'Panel liso estándar en ambas caras');
   } else { panelTxt.textContent = ''; }
   const desg = desglosePresupuesto();
   const nExtras = extrasManuales.length;
@@ -1936,6 +1978,8 @@ function generarPDF() {
     const p = presuImportado ? 0 : precioLado(l); // con precio de FactuSOL, todo incluido
     const pd = PANEL_PDF[c.id] || PANEL_PDF['liso'];
     const fab = c.id==='estega' ? 'Panel aluminio Estega' : c.id==='blinsur' ? 'Tablero DM Blinsur' : c.id==='indupanel' ? 'Panel Indupanel' : 'Panel Ibérica';
+    if (esBlindada()) return { id: c.id, nombre: resumenLado(l), precio: p, img: imgPanelLado(l), swatch: pd.swatch,
+      desc: 'Hoja de madera maciza: el acabado se hace en la propia madera de la puerta, sin paneles añadidos.', colores: 'Sapelly, roble, nogal o lacado blanco', fab: 'Madera maciza' };
     return { id: c.id, nombre: resumenLado(l), precio: p, img: imgPanelLado(l), swatch: pd.swatch, desc: pd.desc, colores: pd.colores, fab };
   };
   const ext = conPaneles ? ladoInfo('ext') : null;
@@ -1950,15 +1994,15 @@ function generarPDF() {
       </div>
     </div>`;
   const resumenPanelPrecio = conPaneles
-    ? (ext.precio===0 && int.precio===0 ? 'Paneles incluidos' : `Panel exterior: ${ext.nombre.split(' · ')[0]}`)
+    ? (ext.precio===0 && int.precio===0 ? (esBlindada() ? 'Acabado de las caras incluido' : 'Paneles incluidos') : `${esBlindada()?'Cara':'Panel'} exterior: ${ext.nombre.split(' · ')[0]}`)
     : '';
 
   // Listas de la página «Todo lo que incluye»
   const seguridad = m.incluye.filter(x=>!/carpinter|instalaci/i.test(x)).concat(opcionesOcultas.map(o=>o.nombre+' — instalado en la puerta'));
   const acabados = conPaneles ? [
-    `<b>Panel exterior:</b> ${e(ext.nombre)}${ext.precio>0?` (+${formatPrecio(ext.precio)})`:''}`,
-    `<b>Panel interior:</b> ${e(int.nombre)}${int.precio>0?` (+${formatPrecio(int.precio)})`:''}`,
-    '<b>Tapajuntas</b> a juego con los paneles',
+    `<b>${esBlindada()?'Cara':'Panel'} exterior:</b> ${e(ext.nombre)}${ext.precio>0?` (+${formatPrecio(ext.precio)})`:''}`,
+    `<b>${esBlindada()?'Cara':'Panel'} interior:</b> ${e(int.nombre)}${int.precio>0?` (+${formatPrecio(int.precio)})`:''}`,
+    esBlindada() ? '<b>Hoja de madera maciza</b>, sin paneles de aluminio ni DM' : '<b>Tapajuntas</b> a juego con los paneles',
     '<b>Marco de acero</b> marrón o blanco',
   ] : esServ ? (m.claves||[]).filter(([a])=>a!=='Trabajo').map(([a,b])=>`<b>${e(a)}:</b> ${e(b)}`) : [`<b>Acabado:</b> ${e(m.nivel)}`];
   const servicio = esServ
@@ -1969,8 +2013,8 @@ function generarPDF() {
   const extrasFilas = opcionesVisibles.map(o=>[o.nombre, presuImportado ? 'Incluido' : o.precio!==null?formatPrecio(o.precio):'A consultar'])
     .concat(extrasManuales.map(x=>[x.concepto, presuImportado ? 'Incluido' : formatPrecio(x.importe)]));
   const lineasResumen = []
-    .concat(conPaneles && ext.precio ? [[`Panel exterior: ${ext.nombre}`, `+${formatPrecio(ext.precio)}`]] : [])
-    .concat(conPaneles && int.precio ? [[`Panel interior: ${int.nombre}`, `+${formatPrecio(int.precio)}`]] : [])
+    .concat(conPaneles && ext.precio ? [[`${esBlindada()?'Cara':'Panel'} exterior: ${ext.nombre}`, `+${formatPrecio(ext.precio)}`]] : [])
+    .concat(conPaneles && int.precio ? [[`${esBlindada()?'Cara':'Panel'} interior: ${int.nombre}`, `+${formatPrecio(int.precio)}`]] : [])
     .concat(extrasFilas)
     .concat(desg && desg.descuentoTotal>0 ? [['Descuento aplicado', `−${formatPrecio(desg.descuentoTotal)}`]] : [])
     .concat(regalo ? [[regalo, '<span class="gold">REGALO</span>']] : []);
@@ -2112,21 +2156,21 @@ function generarPDF() {
     ${m.img?`<div style="background:#eef1ee;border:1px solid var(--borde);border-radius:14px;padding:12px;text-align:center"><img src="${m.img.startsWith('data:')?m.img:abs(m.img)}" style="max-height:60mm;max-width:100%"><div style="font-size:9.5px;color:var(--gris);margin-top:4px">Imagen orientativa</div></div>`:''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">${(m.claves||[]).map(([a,b])=>`<div style="background:var(--claro);border:1px solid var(--borde);border-radius:10px;padding:9px 11px"><b style="display:block;font-size:13px;color:var(--osc)">${e(a)}</b><span style="font-size:11px;color:var(--gris)">${e(b)}</span></div>`).join('')}</div>
   </div>` : ''}
-  ${conPaneles?`<div class="kicker" style="margin-top:22px">Los paneles que ha elegido</div>
+  ${conPaneles?`<div class="kicker" style="margin-top:22px">${esBlindada()?'El acabado que ha elegido':'Los paneles que ha elegido'}</div>
   <div class="paneles" style="margin-top:8px">${tarjetaPanel('Cara exterior', ext)}${tarjetaPanel('Cara interior', int)}</div>`:''}
   ${notas?`<div class="notas"><b>Notas:</b> ${e(notas)}</div>`:''}
 </section>
 
 ${conPaneles?`<section class="hoja">
-  ${cabPag(`Sus paneles · Presupuesto ${e(num)}`)}
-  <h1 style="margin-bottom:14px">Los paneles de su puerta</h1>
-  ${[['🚪','Panel exterior',ext],['🏠','Panel interior',int]].map(([ic,t,i])=>`<div class="pbig">
+  ${cabPag(`${esBlindada()?'Acabado de las caras':'Sus paneles'} · Presupuesto ${e(num)}`)}
+  <h1 style="margin-bottom:14px">${esBlindada()?'El acabado de su puerta':'Los paneles de su puerta'}</h1>
+  ${[['🚪',esBlindada()?'Cara exterior':'Panel exterior',ext],['🏠',esBlindada()?'Cara interior':'Panel interior',int]].map(([ic,t,i])=>`<div class="pbig">
     <div class="pbig-h"><span class="pbig-b">${ic} ${t}</span><span class="pbig-n">${e(i.nombre)}</span>${i.precio===0?'<span class="tag ok">Incluido</span>':i.precio?`<span class="tag sup">+${formatPrecio(i.precio)}</span>`:'<span class="tag con">A consultar</span>'}</div>
     <div class="pbig-c">
       <div class="pbig-f">${i.img?`<img src="${abs(i.img)}" alt="" onerror="this.style.display='none'">`:`<div class="sw" style="${i.swatch}"></div>`}</div>
       <div class="pbig-t"><p>${e(i.desc)}</p><p class="sel"><b>◆ Su elección:</b> ${e(i.nombre)}</p>${i.colores?`<p class="sel"><b>◆ Colores disponibles:</b> ${e(i.colores)}</p>`:''}</div>
     </div></div>`).join('')}
-  <div class="pgrid">${PANELES.map(pp=>{const md=PANEL_PDF[pp.id]||PANEL_PDF['liso'];const bs=[panelCfg.ext.id===pp.id?'EXT':null,panelCfg.int.id===pp.id?'INT':null].filter(Boolean);
+  <div class="pgrid">${panelesDisponibles().map(pp=>{const md=PANEL_PDF[pp.id]||PANEL_PDF['liso'];const bs=[panelCfg.ext.id===pp.id?'EXT':null,panelCfg.int.id===pp.id?'INT':null].filter(Boolean);
     return `<div class="pmini${bs.length?' on':''}"><div class="psw" style="${md.swatch}"></div><b>${e(pp.nombre.replace(' estándar (sapelly o blanco)','').replace(' (lacado, RAL, diseño...)',''))}</b><span>${presuImportado?'':pp.precioTxt?pp.precioTxt:pp.precio===null?'Consultar':pp.precio===0?'Incluido':'+'+formatPrecio(pp.precio)}</span>${bs.length?`<em>▲ ${bs.join(' + ')}</em>`:''}</div>`;}).join('')}</div>
 </section>`:''}
 
