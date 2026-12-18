@@ -354,11 +354,31 @@ async function diagnostico(clave) {
   return out;
 }
 
+// Envío de prueba por Meta aunque el número siga en Woztell (no cambia el
+// interruptor): sirve para comprobar si Meta deja enviar sin tocar a los clientes.
+async function pruebaDirecta(clave, tel, texto) {
+  const n = NUMEROS.find((x) => x.clave === clave);
+  const phoneId = n && process.env[n.varPhoneId];
+  if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n ? n.varPhoneId : "número"} o META_TOKEN`);
+  let to = soloDigitos(tel); if (to.length === 9) to = `34${to}`;
+  try {
+    const r = await axiosRef.post(urlGraph(`${phoneId}/messages`),
+      { messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { body: texto || "Prueba de envío por Meta" } },
+      { headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 20000 });
+    anotar("prueba-directa", { numero: clave, destino: `…${to.slice(-4)}`, ok: true });
+    return { ok: true, id: r.data?.messages?.[0]?.id };
+  } catch (e) {
+    const x = e.response?.data?.error || { message: e.message };
+    anotar("prueba-directa", { numero: clave, destino: `…${to.slice(-4)}`, ok: false, error: { code: x.code, subcode: x.error_subcode, message: x.message } });
+    return { ok: false, error: { codigo: x.code, subcodigo: x.error_subcode, mensaje: x.message, mensajeUsuario: x.error_user_msg, fbtrace: x.fbtrace_id } };
+  }
+}
+
 let axiosRef = null;
 module.exports = function crearMensajeria({ axios }) {
   axiosRef = axios;
   return { NUMEROS, esMeta, estado, enviarRespuestas, enviarTexto, enviarPlantilla,
-    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero, diagnostico, registro, anotar };
+    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero, diagnostico, registro, anotar, pruebaDirecta };
 };
 // Para las pruebas
 module.exports._internos = { aMensajeMeta, mensajeAEvento, eventosDesdeMeta, firmaValida, verificarSuscripcion, esMeta, numeroPorCanal };
