@@ -793,7 +793,7 @@ let opcionesActivas    = new Set();
 let catActiva          = 'fichet';
 let extrasManuales     = []; // [{concepto, importe}] — IVA incluido
 let descuentos         = { puerta:{v:0,t:'pct'}, paneles:{v:0,t:'pct'}, extras:{v:0,t:'pct'}, total:{v:0,t:'pct'} };
-// ── Puerta blindada: la hoja es de madera maciza, así que no lleva paneles.
+// ── Puerta blindada: hoja de madera con chapa interior, así que no lleva paneles.
 // Se elige el acabado de la cara exterior y de la interior, solo en madera
 // (sin aluminio, PVC ni tableros DM). Lo estándar (sapelly liso) va incluido;
 // lo demás, a consultar.
@@ -805,13 +805,13 @@ const CARAS_BLINDADA = {
   'moldurado-d': { nombre:'Cara moldurada doble',          desc:'Doble moldura, más detalle decorativo' },
   'especial':    { nombre:'Acabado especial',              desc:'Otra madera, lacado o diseño a medida: precio a consultar' },
 };
-const COLORES_BLINDADA = ['sapelly','roble','nogal','blanco'];
+const COLORES_BLINDADA = ['sapelly','roble','haya','blanco'];
 function panelesDisponibles() {
   if (!esBlindada()) return PANELES;
   return PANELES.filter(p => CARAS_BLINDADA[p.id]).map(p => ({ ...p, ...CARAS_BLINDADA[p.id],
     precio: p.id === 'liso' ? 0 : null, precioTxt: p.id === 'liso' ? 'Incluido en sapelly' : null }));
 }
-const nombreColor = (k) => esBlindada() && k === 'blanco' ? 'Lacado blanco' : (COLORES_PANEL[k]?.n || 'Blanco');
+const nombreColor = (k) => esBlindada() && k === 'blanco' ? 'Lacado' : (COLORES_PANEL[k]?.n || 'Blanco');
 
 // ── Configuración de panel por cara (exterior / interior) ────────────────────
 const LADOS = [ ['ext','Cara exterior'], ['int','Cara interior'] ];
@@ -932,6 +932,7 @@ const COLORES_PANEL = {
   sapelly:  { n:'Sapelly',        base:'#7a3b22', veta:'#5e2a16' },
   nogal:    { n:'Nogal',          base:'#5b3a25', veta:'#46291a' },
   roble:    { n:'Roble',          base:'#b98b57', veta:'#a07444' },
+  haya:     { n:'Haya',           base:'#c9946a', veta:'#b07c55' },
   gris:     { n:'Gris antracita', base:'#3d4246', veta:null },
   negro:    { n:'Negro',          base:'#1f2022', veta:null },
   ral:      { n:'Otro color RAL', base:'#d9d4c7', veta:null },
@@ -1127,7 +1128,7 @@ function subPickerLado(l) {
         const boton = (sel, k, n, img, fn) => `<button type="button" title="${n}" onclick="${fn}('${l}','${k}')" style="background:${sel?'var(--dorado)':'#2a2a2a'};border:1px solid #555;border-radius:6px;padding:4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;width:74px"><img src="${img}" style="height:70px;width:auto;border-radius:3px" alt=""><span style="font-size:9px;line-height:1.1;color:${sel?'#111':'#ccc'}">${n}</span></button>`;
         const grid = (titulo, html) => `<div class="estegat-full" style="font-size:12px;color:var(--gris-medio);margin-top:6px">${titulo}</div><div class="estegat-full" style="display:flex;flex-wrap:wrap;gap:6px">${html}</div>`;
         if (esBlindada()) {
-          const nota = `<div class="estegat-full" style="font-size:11px;color:var(--dorado);margin-top:4px">Hoja de madera maciza: el acabado se hace en la propia madera. Sapelly liso incluido; otra madera, lacado, dibujo o moldura: a consultar.</div>`;
+          const nota = `<div class="estegat-full" style="font-size:11px;color:var(--dorado);margin-top:4px">Hoja de madera con chapa interior: el acabado se hace en la propia madera. Sapelly liso incluido; otra madera, lacado, dibujo o moldura: a consultar.</div>`;
           if (c.id === 'liso') return nota;
           if (c.id === 'dibujo') return nota + grid('Dibujo fresado en la madera:', Object.entries(DISENOS_PANEL).filter(([k])=>k!=='lisa').map(([k,n])=>boton(c.diseno===k,k,n,svgPanel('dibujo',c.color,k),'setDisenoPanel')).join(''));
           return nota + grid('Moldura:', Object.entries(MOLDURAS_PANEL).map(([k,n])=>boton((c.moldura||'recta')===k,k,n,svgPanel(c.id,c.color,k),'setMolduraPanel')).join(''));
@@ -1331,7 +1332,7 @@ function seleccionar(id) {
   const h2p = document.querySelector('#panelZona h2'), notap = document.querySelector('#panelZona .panel-nota');
   if (h2p) h2p.textContent = esBlindada() ? 'Acabado de las caras' : 'Tipo de panel / acabado';
   if (notap) notap.textContent = esBlindada()
-    ? 'La puerta blindada es una hoja de madera maciza: no lleva paneles de aluminio, PVC ni DM. El precio base incluye sapelly liso en las dos caras. Elige el acabado de la cara exterior y de la interior.'
+    ? 'La puerta blindada es una hoja de madera con chapa interior: no lleva paneles de aluminio, PVC ni DM. El precio base incluye sapelly liso en las dos caras. Elige el acabado de la cara exterior y de la interior.'
     : 'El precio base incluye panel liso estándar (sapelly o blanco) + tapajuntas en ambas caras. Configura por separado el acabado de la cara exterior y de la interior.';
   opcionesActivas.clear();
   resetExtrasDescuentos();
@@ -1979,7 +1980,7 @@ function generarPDF() {
     const pd = PANEL_PDF[c.id] || PANEL_PDF['liso'];
     const fab = c.id==='estega' ? 'Panel aluminio Estega' : c.id==='blinsur' ? 'Tablero DM Blinsur' : c.id==='indupanel' ? 'Panel Indupanel' : 'Panel Ibérica';
     if (esBlindada()) return { id: c.id, nombre: resumenLado(l), precio: p, img: imgPanelLado(l), swatch: pd.swatch,
-      desc: 'Hoja de madera maciza: el acabado se hace en la propia madera de la puerta, sin paneles añadidos.', colores: 'Sapelly, roble, nogal o lacado blanco', fab: 'Madera maciza' };
+      desc: 'Hoja de madera con chapa interior: el acabado se hace en la propia madera de la puerta, sin paneles añadidos.', colores: 'Sapelly, roble, haya o lacado', fab: 'Madera con chapa interior' };
     return { id: c.id, nombre: resumenLado(l), precio: p, img: imgPanelLado(l), swatch: pd.swatch, desc: pd.desc, colores: pd.colores, fab };
   };
   const ext = conPaneles ? ladoInfo('ext') : null;
@@ -2002,7 +2003,7 @@ function generarPDF() {
   const acabados = conPaneles ? [
     `<b>${esBlindada()?'Cara':'Panel'} exterior:</b> ${e(ext.nombre)}${ext.precio>0?` (+${formatPrecio(ext.precio)})`:''}`,
     `<b>${esBlindada()?'Cara':'Panel'} interior:</b> ${e(int.nombre)}${int.precio>0?` (+${formatPrecio(int.precio)})`:''}`,
-    esBlindada() ? '<b>Hoja de madera maciza</b>, sin paneles de aluminio ni DM' : '<b>Tapajuntas</b> a juego con los paneles',
+    esBlindada() ? '<b>Hoja de madera con chapa interior</b>, sin paneles de aluminio ni DM' : '<b>Tapajuntas</b> a juego con los paneles',
     '<b>Marco de acero</b> marrón o blanco',
   ] : esServ ? (m.claves||[]).filter(([a])=>a!=='Trabajo').map(([a,b])=>`<b>${e(a)}:</b> ${e(b)}`) : [`<b>Acabado:</b> ${e(m.nivel)}`];
   const servicio = esServ
