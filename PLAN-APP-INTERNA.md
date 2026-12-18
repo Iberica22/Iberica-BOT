@@ -207,3 +207,21 @@ Objetivo: **todos** los números fuera de Woztell para poder darse de baja.
   sin fórmulas (ver `DIRECTRICES_RESPUESTA` en index.js).
 - Guías existentes: `GUIA-CAMPANAS-MARTA.md`, `GUIA-SEGUIMIENTO-PRESUPUESTOS.md`,
   `GUIA-MARTA-TELEFONO.md`, `GUIA-MARCA.md`.
+
+## Paso del 661 a Meta: dónde estamos (18-12-2026)
+
+- Recibir por Meta funciona: el webhook propio de la WABA 1492960749236468 apunta a `/webhook/meta`, la firma es correcta y Marta procesa el mensaje.
+- Enviar está bloqueado: Meta devuelve el código 10 con subcódigo 2593181 («No tienes los permisos necesarios para enviar mensajes en nombre de esta cuenta de WhatsApp Business»).
+- Descartado como causa:
+  - el token: tiene todos los permisos concedidos y llega a esa cuenta;
+  - la app API Iberica: es de Ibérica Security & Service y está publicada;
+  - «Marta API»: tiene control total sobre la cuenta;
+  - la pausa de Marta en el chat.
+- Lo que queda: Sanuker (Woztell) es socio con control total de esa cuenta y la paga con su línea de crédito. Mientras sea así, Meta solo deja enviar a la app de Woztell.
+- El 661 sigue por Woztell (`MENSAJERIA_661` quitada).
+- Siguiente paso: un día pactado con Woztell, ellos quitan su línea de crédito (y su papel de socio, si hace falta), Ibérica pone su tarjeta en EUR y probamos `/admin/api/mensajeria/prueba-directa/661`. Si falla, Woztell vuelve a poner su línea y no se pierde nada.
+- Lo más probable es que los números del equipo estén igual, así que conviene hacer el cambio de todos el mismo día.
+- Herramientas para el día del cambio:
+  - `/admin/api/mensajeria/diagnostico/:clave`
+  - `/admin/api/mensajeria/registro`
+  - `/admin/api/mensajeria/prueba-directa/:clave?tel=`
