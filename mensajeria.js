@@ -124,8 +124,26 @@ async function enviarPorWoztell(body) {
 }
 
 // Punto único de envío: sustituye a axios.post(sendResponses)
+// Registro en memoria de lo que pasa con Meta (llegadas y envíos), para
+// ver en /admin/api/mensajeria/registro dónde se corta algo. Sin claves.
+const registro = [];
+function anotar(tipo, datos) {
+  registro.unshift({ ts: new Date().toISOString(), tipo, ...datos });
+  if (registro.length > 60) registro.pop();
+}
+
 async function enviarRespuestas(body, opciones = {}) {
-  return esMeta(body?.channelId) ? enviarPorMeta(body, opciones) : enviarPorWoztell(body);
+  if (!esMeta(body?.channelId)) return enviarPorWoztell(body);
+  const destino = soloDigitos(opciones.telefono || body?.memberId).slice(-4);
+  const tipos = (body?.response || []).map((r) => r?.type).join(",");
+  try {
+    const r = await enviarPorMeta(body, opciones);
+    anotar("envio", { canal: body?.channelId, destino: `…${destino}`, tipos, ok: !!r?.data?.ok, error: r?.data?.ok ? undefined : (r?.data?.sendResult?.result?.[0]?.error || r?.data) });
+    return r;
+  } catch (e) {
+    anotar("envio", { canal: body?.channelId, destino: `…${destino}`, tipos, ok: false, error: e.response?.data?.error || e.message });
+    throw e;
+  }
 }
 
 // Las dos funciones «de alto nivel», iguales para los dos proveedores
@@ -316,6 +334,14 @@ async function diagnostico(clave) {
   out.plantillas = await paso(`${n.waba}/message_templates`, { fields: "name,status", limit: 3 });
   if (out.phoneId) out.telefono = await paso(out.phoneId, { fields: "display_phone_number,verified_name,status,platform_type,code_verification_status,quality_rating" });
   out.yo = await paso("me", { fields: "id,name" });
+  // Qué campos manda Meta al webhook de la app (sin «messages» no llega nada)
+  if (process.env.META_APP_SECRET) {
+    out.webhookApp = await axiosRef.get(urlGraph(`${appId}/subscriptions`), { params: { access_token: `${appId}|${process.env.META_APP_SECRET}` }, timeout: 15000 })
+      .then((r) => ({ ok: true, datos: (r.data?.data || []).map((x) => ({ objeto: x.object, activo: x.active, campos: (x.fields || []).map((f) => f.name) })) }))
+      .catch((e) => ({ ok: false, ...err(e) }));
+  }
+  out.modoApp = await axiosRef.get(urlGraph(appId), { params: { fields: "name", access_token: `${appId}|${process.env.META_APP_SECRET}` }, timeout: 15000 })
+    .then((r) => ({ ok: true, datos: r.data })).catch((e) => ({ ok: false, ...err(e) }));
 
   // 3) Lectura rápida
   const fallos = ["cuenta", "numeros", "appsSuscritas", "plantillas", "telefono"].filter((k) => out[k] && !out[k].ok);
@@ -327,7 +353,7 @@ let axiosRef = null;
 module.exports = function crearMensajeria({ axios }) {
   axiosRef = axios;
   return { NUMEROS, esMeta, estado, enviarRespuestas, enviarTexto, enviarPlantilla,
-    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero, diagnostico };
+    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero, diagnostico, registro, anotar };
 };
 // Para las pruebas
 module.exports._internos = { aMensajeMeta, mensajeAEvento, eventosDesdeMeta, firmaValida, verificarSuscripcion, esMeta, numeroPorCanal };

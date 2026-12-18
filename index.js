@@ -4794,6 +4794,8 @@ app.get("/admin/api/mensajeria", authAdmin, async (req, res) => {
 });
 // GET /admin/api/mensajeria/diagnostico/661 → qué permisos tiene el token sobre esa
 // cuenta y en qué llamada exacta falla (no muestra el token)
+// GET /admin/api/mensajeria/registro → últimas llegadas de Meta y envíos por Meta
+app.get("/admin/api/mensajeria/registro", authAdmin, (req, res) => res.json({ ahora: new Date().toISOString(), registro: mensajeria.registro }));
 app.get("/admin/api/mensajeria/diagnostico/:clave", authAdmin, async (req, res) => {
   try { res.json(await mensajeria.diagnostico(req.params.clave)); }
   catch (e) { res.status(400).json({ ok: false, error: e.message }); }
@@ -6096,6 +6098,7 @@ app.post("/webhook", (req, res) => {
 // palabra coincide con META_VERIFY_TOKEN.
 app.get("/webhook/meta", (req, res) => {
   const reto = mensajeria.verificarSuscripcion(req.query);
+  mensajeria.anotar("verificacion", { ok: reto !== null });
   if (reto === null) return res.sendStatus(403);
   console.log("[Meta] ✅ Webhook verificado");
   res.status(200).send(reto);
@@ -6106,7 +6109,11 @@ app.get("/webhook/meta", (req, res) => {
 const idsMetaVistos = new Map();
 const resNula = { sendStatus: () => resNula, status: () => resNula, json: () => resNula, send: () => resNula };
 app.post("/webhook/meta", async (req, res) => {
-  if (!mensajeria.firmaValida(req.cuerpoCrudo, req.get("x-hub-signature-256"))) {
+  const cambios = (req.body?.entry || []).flatMap((e) => (e.changes || []).map((c) => ({ campo: c.field, phoneId: c.value?.metadata?.phone_number_id,
+    mensajes: (c.value?.messages || []).length, estados: (c.value?.statuses || []).map((x) => x.status + (x.errors ? ` (${x.errors.map((y) => y.code + " " + (y.title || "")).join("; ")})` : "")) })));
+  const firmaOk = mensajeria.firmaValida(req.cuerpoCrudo, req.get("x-hub-signature-256"));
+  mensajeria.anotar("llegada", { firmaOk, conFirma: !!req.get("x-hub-signature-256"), cambios });
+  if (!firmaOk) {
     console.warn("[Meta] ⛔ Webhook con firma no válida (¿falta META_APP_SECRET?)");
     return res.sendStatus(401);
   }
@@ -6125,11 +6132,12 @@ app.post("/webhook/meta", async (req, res) => {
     if (ev.messageId) idsMetaVistos.set(idEv, Date.now());
     if (idsMetaVistos.size > 5000) for (const [k, ts] of idsMetaVistos) if (Date.now() - ts > 24 * 3600 * 1000) idsMetaVistos.delete(k);
     if (!mensajeria.esMeta(ev.channel)) {
+      mensajeria.anotar("ignorado", { canal: ev.channel, motivo: "ese número sigue en Woztell" });
       console.log(`[Meta] Evento del canal ${ev.channel} ignorado: ese número sigue en Woztell`);
       continue;
     }
-    try { await manejarWebhook({ body: ev }, resNula); }
-    catch (e) { console.error("[Meta] Error procesando evento:", e.message); }
+    try { await manejarWebhook({ body: ev }, resNula); if (ev.type === "TEXT") mensajeria.anotar("procesado", { canal: ev.channel, tipo: ev.type }); }
+    catch (e) { mensajeria.anotar("error", { canal: ev.channel, error: e.message }); console.error("[Meta] Error procesando evento:", e.message); }
   }
 });
 
