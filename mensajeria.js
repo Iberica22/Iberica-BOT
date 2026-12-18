@@ -340,6 +340,11 @@ async function diagnostico(clave) {
       .then((r) => ({ ok: true, datos: (r.data?.data || []).map((x) => ({ objeto: x.object, activo: x.active, campos: (x.fields || []).map((f) => f.name) })) }))
       .catch((e) => ({ ok: false, ...err(e) }));
   }
+  // De qué negocio es la app y el usuario del sistema (si no es el dueño de la
+  // cuenta, enviar exige «acceso avanzado» a whatsapp_business_messaging)
+  out.negocioDeLaApp = await paso(appId, { fields: "name,business" });
+  out.negocioDelUsuario = await paso("me", { fields: "id,name,business" });
+  out.permisosConcedidos = await paso("me/permissions");
   out.modoApp = await axiosRef.get(urlGraph(appId), { params: { fields: "name", access_token: `${appId}|${process.env.META_APP_SECRET}` }, timeout: 15000 })
     .then((r) => ({ ok: true, datos: r.data })).catch((e) => ({ ok: false, ...err(e) }));
 
