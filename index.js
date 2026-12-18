@@ -6136,7 +6136,8 @@ app.post("/webhook/meta", async (req, res) => {
       console.log(`[Meta] Evento del canal ${ev.channel} ignorado: ese número sigue en Woztell`);
       continue;
     }
-    try { await manejarWebhook({ body: ev }, resNula); if (ev.type === "TEXT") mensajeria.anotar("procesado", { canal: ev.channel, tipo: ev.type }); }
+    const pausadoAntes = ev.eventType === "INBOUND" && ev.type === "TEXT" && botPausado(`${ev.channel}_${ev.from}`);
+    try { await manejarWebhook({ body: ev }, resNula); if (ev.type === "TEXT") mensajeria.anotar("procesado", { canal: ev.channel, tipoMensaje: ev.type, de: `…${String(ev.from || "").slice(-4)}`, martaPausadaEnEseChat: pausadoAntes }); }
     catch (e) { mensajeria.anotar("error", { canal: ev.channel, error: e.message }); console.error("[Meta] Error procesando evento:", e.message); }
   }
 });
