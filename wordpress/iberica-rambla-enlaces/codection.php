@@ -10,19 +10,16 @@ if (!defined('ABSPATH')) { exit; }
 const TOKEN_PREFIX = 'lrp-';
 
 function settings(): array {
-    $ready = defined('IBERICA_RAMBLA_CODECTION_ENABLED') && IBERICA_RAMBLA_CODECTION_ENABLED === true;
-    $profile = defined('IBERICA_RAMBLA_CODECTION_PROFILE') ? (int) IBERICA_RAMBLA_CODECTION_PROFILE : 0;
-    if (!$ready || $profile < 1) { return []; }
-    $file = WP_PLUGIN_DIR . '/redsys-link-generator/redsys-link-generator.php';
-    if (!is_readable($file)) { return []; }
+    // Ajustes → Cobros La Rambla, o las constantes de wp-config.php (ver ajustes.php).
+    $profile = (int) setting('perfil');
+    if (setting('activo') !== true || $profile < 1) { return []; }
     // Solo se activa con la versión de Codection que se ha probado.
-    $expected = defined('IBERICA_RAMBLA_CODECTION_VERSION') ? (string) IBERICA_RAMBLA_CODECTION_VERSION : '1.5.2';
-    $version = get_file_data($file, ['version' => 'Version']);
-    if (($version['version'] ?? '') !== $expected) { return []; }
+    $installed = codection_version();
+    if ($installed === '' || $installed !== expected_codection_version()) { return []; }
     return [
         'profile' => $profile,
         'limit'   => defined('IBERICA_RAMBLA_MAX_CENTS') ? max(0, (int) IBERICA_RAMBLA_MAX_CENTS) : 0, // 0 = sin tope
-        'bizum'   => defined('IBERICA_RAMBLA_BIZUM_ENABLED') && IBERICA_RAMBLA_BIZUM_ENABLED === true,
+        'bizum'   => setting('bizum') === true,
         'hours'   => defined('IBERICA_RAMBLA_CADUCIDAD_HORAS') ? max(1, (int) IBERICA_RAMBLA_CADUCIDAD_HORAS) : 48,
     ];
 }

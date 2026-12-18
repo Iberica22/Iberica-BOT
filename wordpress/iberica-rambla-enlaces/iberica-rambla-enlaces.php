@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Ibérica · Enlaces de pago La Rambla
  * Description: Página privada para que La Rambla genere enlaces de tarjeta o Bizum con la pasarela existente. Módulo independiente: se puede desactivar sin afectar a los cobros habituales.
- * Version: 0.2.0
+ * Version: 0.3.0
  * Requires PHP: 7.4
  */
 namespace Iberica\RamblaPago;
@@ -14,6 +14,7 @@ const ROLE = 'iberica_rambla_cobros';
 const ACTION = 'iberica_rambla_crear_enlace';
 const ANULAR = 'iberica_rambla_anular';
 const FORM = 'portal-pagos-rambla';
+require_once __DIR__ . '/ajustes.php';
 require_once __DIR__ . '/registro.php';
 require_once __DIR__ . '/codection.php';
 require_once __DIR__ . '/oficina.php';
