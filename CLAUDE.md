@@ -12,3 +12,5 @@ Antes de crear contenido, textos de venta o mensajes a clientes, lee:
 
 Las imágenes las hace el agente `agencia-marketing` y las revisa `brand-guardian` antes de enseñárselas a Noemi.
 Pigmentia es otra marca y tiene su propio repositorio (Iberica22/Pigmentia-): no se mezcla aquí.
+
+Skills de marketing de coreyhaines31/marketingskills en `.claude/skills/` (origen y licencia en `.claude/MARKETINGSKILLS-ORIGEN.md`). Leen primero `.agents/product-marketing.md` (pendiente de crear con datos reales). Sus plantillas nunca mandan sobre las reglas de la marca.
