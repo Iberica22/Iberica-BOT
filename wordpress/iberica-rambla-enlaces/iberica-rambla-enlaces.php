@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Ibérica · Enlaces de pago La Rambla
  * Description: Página privada para que La Rambla genere enlaces de tarjeta o Bizum con la pasarela existente. Módulo independiente: se puede desactivar sin afectar a los cobros habituales.
- * Version: 0.2.0
+ * Version: 0.3.0
  * Requires PHP: 7.4
  */
 namespace Iberica\RamblaPago;
@@ -14,6 +14,7 @@ const ROLE = 'iberica_rambla_cobros';
 const ACTION = 'iberica_rambla_crear_enlace';
 const ANULAR = 'iberica_rambla_anular';
 const FORM = 'portal-pagos-rambla';
+require_once __DIR__ . '/ajustes.php';
 require_once __DIR__ . '/registro.php';
 require_once __DIR__ . '/codection.php';
 require_once __DIR__ . '/oficina.php';
@@ -181,6 +182,7 @@ add_action('template_redirect', static function () {
     $path = rtrim((string) wp_parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH), '/');
     if ($path !== rtrim((string) wp_parse_url(portal_url(), PHP_URL_PATH), '/')) { return; }
     nocache_headers();
+    if (!defined('DONOTCACHEPAGE')) { define('DONOTCACHEPAGE', true); }
     if (!is_user_logged_in()) { wp_safe_redirect(wp_login_url(portal_url())); exit; }
     if (!current_user_can(CAP) && !current_user_can('manage_options')) { wp_die('No tienes acceso a esta página.', '', ['response' => 403]); }
     status_header(200);

@@ -1,0 +1,7 @@
+{"preferredVersions": {"php": "8.3", "wp": "latest"}, "features": {"networking": false},
+ "steps": [
+  {"step": "installPlugin", "pluginData": {"resource": "bundled", "path": "redsys-link-generator.zip"}, "options": {"activate": true}},
+  {"step": "installPlugin", "pluginData": {"resource": "bundled", "path": "ire3.zip"}, "options": {"activate": true}},
+  {"step": "runPHP", "code": "<?php ob_start(); try {require '/lab/prueba3.php';} catch(Throwable $e) {echo get_class($e).': '.$e->getMessage().' en '.basename($e->getFile()).':'.$e->getLine().PHP_EOL;} file_put_contents('/lab/resultado-3.txt',ob_get_clean());"},
+  {"step": "runPHP", "code": "<?php ob_start(); try {require '/lab/prueba2-ajustes.php';} catch(Throwable $e) {echo get_class($e).': '.$e->getMessage().' en '.basename($e->getFile()).':'.$e->getLine().PHP_EOL;} file_put_contents('/lab/resultado-2.txt',ob_get_clean());"}
+ ]}
