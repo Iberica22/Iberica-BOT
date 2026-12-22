@@ -66,4 +66,13 @@ must(R\link_status($r['id'])['code'] === 'pagado', 'Y un pago completado sí cue
 $wp_post_statuses = $guardados;
 must(R\link_status($r['id'])['code'] === 'pagado', 'Igual con los estados registrados');
 wp_delete_post($p, true); wp_delete_post($r['id'], true); delete_option(R\OPTION);
+// v0.5.2: el bloqueo «pagando ahora» dura 10 minutos
+update_option(R\OPTION, ['activo' => true, 'perfil' => 1, 'bizum' => true]); reload();
+$r = R\issue(['reference' => 'LR-DIEZ', 'amount' => '1.00', 'method' => 'bizum', 'actor' => 1]);
+$p = wp_insert_post(['post_type' => 'rbw_pago', 'post_status' => 'rbw-pending', 'post_title' => 'intento']);
+add_post_meta($p, 'rbw-link_id', $r['id']); add_post_meta($p, 'rbw-tiempo-comienzo-pago', time() - 9 * 60);
+must(R\link_status($r['id'])['code'] === 'en_curso', 'Intento de hace 9 minutos: «pagando ahora»');
+update_post_meta($p, 'rbw-tiempo-comienzo-pago', time() - 11 * 60);
+must(R\link_status($r['id'])['code'] === 'pendiente', 'Intento de hace 11 minutos: el enlace vuelve a servir');
+wp_delete_post($p, true); wp_delete_post($r['id'], true); delete_option(R\OPTION);
 echo $f ? "\n$f FALLOS\n" : "\nTODO OK\n";

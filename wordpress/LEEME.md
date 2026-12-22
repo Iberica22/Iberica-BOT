@@ -1,6 +1,6 @@
 # Enlaces de pago de La Rambla (módulo de WordPress)
 
-Módulo independiente `iberica-rambla-enlaces` (v0.5.1, instalable: `iberica-rambla-enlaces-0.5.1.zip`) que usa el plugin de pago que ya tiene la web
+Módulo independiente `iberica-rambla-enlaces` (v0.5.2, instalable: `iberica-rambla-enlaces-0.5.2.zip`) que usa el plugin de pago que ya tiene la web
 (Codection RedSys Link Generator 1.5.2) sin modificarlo. Se puede desactivar sin afectar a los cobros
 habituales de Ibérica: solo actúa sobre sus propios enlaces (`/redsys-link/lrp-…`).
 
@@ -15,7 +15,7 @@ habituales de Ibérica: solo actúa sobre sus propios enlaces (`/redsys-link/lrp
 - Oficina: Herramientas → Cobros La Rambla (listado, estados y anular) y un correo de resumen cada día a las 8:00.
 
 ## Activación (sin tocar archivos)
-1. Plugins → Añadir nuevo → Subir plugin → `iberica-rambla-enlaces-0.5.1.zip` → Instalar (para actualizar: «Reemplazar la actual con la subida»). **No activar** hasta la prueba.
+1. Plugins → Añadir nuevo → Subir plugin → `iberica-rambla-enlaces-0.5.2.zip` → Instalar (para actualizar: «Reemplazar la actual con la subida»). **No activar** hasta la prueba.
 2. Al activar el plugin, todo queda **apagado**: crea el rol «La Rambla: enlaces de pago», el menú y el correo de las 8:00, pero no genera enlaces.
 3. Ajustes → Enlaces La Rambla: encender «Permitir que La Rambla genere enlaces», perfil de Codection (1), Bizum y correo del resumen.
    La misma página dice si falta algo (p. ej. otra versión de Codection) y sirve de **interruptor de emergencia**.
@@ -64,3 +64,5 @@ Usuario creado el 22/12/2026: `larambla` (cerrajeroslarambla@gmail.com), rol «L
 v0.5.1: corregido un fallo visto en la web (LR-PRUEBA-6): al abrir un enlace con un pago empezado y sin terminar,
 decía «ya está pagado». El control corre en `init` antes de que Codection registre sus estados y WP_Query ignoraba
 el filtro de estado. Ahora los pagos se buscan con una consulta directa. Prueba que reproduce el fallo en `prueba3.php`.
+
+v0.5.2: el bloqueo «pagando ahora» pasa de 15 a 10 minutos (decisión de Noemí, 22/12/2026).

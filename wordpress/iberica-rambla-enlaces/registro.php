@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) { exit; }
 // (redsys_link) marcada con _iberica_rambla. Solo puede haber uno activo por
 // referencia.
 
-const EN_CURSO_MIN = 15; // minutos que se considera «pagando ahora»
+const EN_CURSO_MIN = 10; // minutos que se considera «pagando ahora»
 
 function lock_key(string $ref): string { return 'iberica_rambla_ref_' . hash('sha256', $ref); }
 
