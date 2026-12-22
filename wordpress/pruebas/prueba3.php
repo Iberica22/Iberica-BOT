@@ -1,47 +1,39 @@
 <?php
-require '/wordpress/wp-load.php';
-require_once ABSPATH . 'wp-admin/includes/admin.php';
+require '/wordpress/wp-load.php'; add_filter('home_url', function($u){return preg_replace('~^https?://[^/]+~','https://ibericaseguridad.test',$u);});
 use Iberica\RamblaPago as R;
-$fallos = 0;
-function must($c, $l) { global $fallos; if (!$c) { $fallos++; echo 'FALLO: ' . $l . PHP_EOL; } else { echo 'OK: ' . $l . PHP_EOL; } }
-$stubdir = WP_PLUGIN_DIR . '/redsys-link-generator';
-@mkdir($stubdir);
-$stub = static function ($v) use ($stubdir) { file_put_contents($stubdir . '/redsys-link-generator.php', "<?php\n/**\n * Plugin Name: RedSys Link Generator (simulado)\n * Version: $v\n */\n"); };
-$stub('1.5.2');
-$r = activate_plugin('iberica-rambla-enlaces/iberica-rambla-enlaces.php');
-must(!is_wp_error($r), 'Módulo activado en Playground');
-must(get_role(R\ROLE) !== null, 'Rol «La Rambla: enlaces de pago» creado al activar');
-must(R\settings() === [], 'Recién activado sin ajustes: no genera enlaces');
-must(R\available_methods() === [], 'Sin métodos de pago disponibles por defecto');
-
-$admin = get_users(['role' => 'administrator'])[0];
-wp_set_current_user($admin->ID);
-do_action('admin_init');
-must(isset(get_registered_settings()[R\OPTION]), 'Ajuste registrado para guardarse desde Ajustes');
-ob_start(); R\render_settings(); $html = ob_get_clean();
-must(strpos($html, 'Desactivado') !== false && strpos($html, '1.5.2') !== false, 'La página de ajustes muestra «Desactivado» y la versión de Codection');
-
-update_option(R\OPTION, R\sanitize_settings(['activo' => '1', 'perfil' => '1', 'bizum' => '1', 'correo' => 'no-es-correo']));
-$s = R\settings();
-must($s && $s['profile'] === 1 && $s['bizum'] === true && $s['limit'] === 0 && $s['hours'] === 48, 'Activado desde la página: perfil 1, Bizum, sin tope y 48 h');
-must(get_option(R\OPTION)['correo'] === '', 'Un correo no válido no se guarda');
-update_option(R\OPTION, R\sanitize_settings(['activo' => '1', 'perfil' => '1', 'correo' => 'oficina@example.com']));
-must(R\office_email() === 'oficina@example.com' && R\settings()['bizum'] === false, 'Correo de Oficina desde la página; Bizum desmarcado');
-update_option(R\OPTION, R\sanitize_settings(['activo' => '1', 'perfil' => '0']));
-must(R\settings() === [], 'Sin perfil no se activa');
-update_option(R\OPTION, R\sanitize_settings(['activo' => '1', 'perfil' => '1']));
-$stub('1.6.3');
-must(R\settings() === [], 'Con otra versión de Codection (1.6.3) no se activa');
-ob_start(); R\render_settings(); $html = ob_get_clean();
-must(strpos($html, '1.6.3') !== false && strpos($html, 'no se activará') !== false, 'La página avisa de la versión no probada');
-unlink($stubdir . '/redsys-link-generator.php');
-must(R\settings() === [], 'Sin Codection no se activa');
-$stub('1.5.2');
-
-$u = wp_create_user('larambla-prueba', wp_generate_password(), 'lr@example.invalid');
-(new WP_User($u))->set_role(R\ROLE);
-must(user_can($u, R\CAP) && !user_can($u, 'manage_options'), 'El usuario de La Rambla no puede abrir los ajustes');
-
-deactivate_plugins('iberica-rambla-enlaces/iberica-rambla-enlaces.php');
-must(!wp_next_scheduled('iberica_rambla_resumen'), 'Al desactivar se quita el correo diario');
-echo $fallos ? "FALLOS: $fallos" . PHP_EOL : 'TODO OK' . PHP_EOL;
+$f = 0; function must($c, $l) { global $f; if (!$c) { $f++; echo "FALLO: $l\n"; } else echo "OK: $l\n"; }
+function reload() { remove_all_filters('iberica_rambla_config'); remove_all_filters('iberica_rambla_issue_payment_link'); do_action('wp_loaded'); }
+must(get_option(R\OPTION) === false && !R\config() && !R\available_methods(), 'Recién activado: apagado, no genera enlaces');
+must(in_array('La generación de enlaces está apagada.', R\blockers(), true), 'La página de ajustes dice que está apagado');
+update_option(R\OPTION, ['activo' => true, 'perfil' => 1, 'bizum' => false, 'correo' => '']); reload();
+must(R\config() && array_keys(R\available_methods()) === ['card'] && !R\blockers(), 'Encendido sin Bizum: solo tarjeta');
+update_option(R\OPTION, ['activo' => true, 'perfil' => 1, 'bizum' => true, 'correo' => 'oficina@example.invalid']); reload();
+must(array_keys(R\available_methods()) === ['card', 'bizum'] && R\office_email() === 'oficina@example.invalid', 'Con Bizum y correo propio');
+update_option(R\OPTION, ['activo' => false, 'perfil' => 1, 'bizum' => true]); reload();
+must(!R\config() && apply_filters('iberica_rambla_issue_payment_link', null, []) === null, 'Apagar desde ajustes corta la generación al momento');
+// versión distinta de Codection
+$file = WP_PLUGIN_DIR . '/redsys-link-generator/redsys-link-generator.php';
+$orig = file_get_contents($file); file_put_contents($file, str_replace('Version: 1.5.2', 'Version: 1.6.3', $orig));
+update_option(R\OPTION, ['activo' => true, 'perfil' => 1, 'bizum' => true]); reload();
+must(!R\config() && strpos(implode(' ', R\blockers()), '1.6.3') !== false, 'Con Codection 1.6.3 no se activa y lo explica');
+file_put_contents($file, $orig);
+// La página de ajustes se pinta para el administrador
+wp_set_current_user(1); ob_start(); R\settings_page(); $html = ob_get_clean();
+must(strpos($html, 'Activado') !== false && strpos($html, 'name="activo"') !== false, 'Página de ajustes visible para Oficina');
+// v0.4: referencias con espacios y mensajes claros
+must(R\reference('prueba 1') === 'PRUEBA-1' && R\reference('  2412  alm ') === '2412-ALM', 'Referencia con espacios: se cambian por guiones');
+must(R\reference('pr€ba') === null && R\reference('') === null, 'Referencia con símbolos raros: rechazada');
+$raw = ['reference' => 'pr€ba', 'amount' => '1', 'method' => 'card', 'phone' => '', 'submission' => wp_generate_uuid4()];
+must(strpos(R\invalid_reason($raw), 'referencia') !== false, 'El aviso dice que lo que falla es la referencia');
+must(strpos(R\invalid_reason(['amount' => 'abc'] + $raw + ['reference' => 'X']), 'importe') !== false || strpos(R\invalid_reason(array_merge($raw, ['reference' => 'X', 'amount' => 'abc'])), 'importe') !== false, 'El aviso dice que lo que falla es el importe');
+must(strpos(R\invalid_reason(array_merge($raw, ['reference' => 'X', 'phone' => '12'])), 'móvil') !== false, 'El aviso dice que lo que falla es el móvil');
+// v0.4: si ya hay un enlace pendiente, se muestra para reenviarlo
+update_option(R\OPTION, ['activo' => true, 'perfil' => 1, 'bizum' => true]); reload();
+$r = R\issue(['reference' => 'LR-REENV', 'amount' => '75.00', 'method' => 'card', 'actor' => 1]);
+must($r['ok'], 'Enlace creado para la prueba de reenvío');
+$d = ['reference' => 'REENV', 'amount' => '75.00', 'method' => 'card', 'phone' => '34600000000', 'submission' => wp_generate_uuid4()];
+ob_start(); R\show_active('Ya hay un enlace', $r['id'], $d); $html = ob_get_clean();
+must(strpos($html, esc_attr($r['link'])) !== false && strpos($html, 'reenvía este mismo enlace') !== false, 'Con un enlace pendiente se muestra el enlace para reenviarlo');
+must(strpos($html, 'wa.me/34600000000') !== false && strpos($html, 'Anular el enlace anterior') !== false, 'Con WhatsApp y la opción de anular');
+wp_delete_post($r['id'], true); delete_option(R\OPTION); // dejar la web de pruebas limpia para prueba2-ajustes
+echo $f ? "\n$f FALLOS\n" : "\nTODO OK\n";

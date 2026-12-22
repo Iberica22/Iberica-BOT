@@ -10,18 +10,19 @@ if (!defined('ABSPATH')) { exit; }
 const TOKEN_PREFIX = 'lrp-';
 
 function settings(): array {
-    // Ajustes → Cobros La Rambla, o las constantes de wp-config.php (ver ajustes.php).
-    $profile = (int) setting('perfil');
-    if (setting('activo') !== true || $profile < 1) { return []; }
-    // Solo se activa con la versión de Codection que se ha probado.
-    $installed = codection_version();
-    if ($installed === '' || $installed !== expected_codection_version()) { return []; }
+    // Solo se activa si está encendido (Ajustes → Enlaces La Rambla o wp-config.php)
+    // y con la versión de Codection que se ha probado.
+    if (blockers_before_load()) { return []; }
     return [
-        'profile' => $profile,
+        'profile' => (int) setting('perfil'),
         'limit'   => defined('IBERICA_RAMBLA_MAX_CENTS') ? max(0, (int) IBERICA_RAMBLA_MAX_CENTS) : 0, // 0 = sin tope
-        'bizum'   => setting('bizum') === true,
+        'bizum'   => (bool) setting('bizum'),
         'hours'   => defined('IBERICA_RAMBLA_CADUCIDAD_HORAS') ? max(1, (int) IBERICA_RAMBLA_CADUCIDAD_HORAS) : 48,
     ];
+}
+
+function blockers_before_load(): bool {
+    return !setting('activo') || setting('perfil') < 1 || codection_version() === '' || codection_version() !== expected_version();
 }
 
 function token_from_path($uri): ?string {
@@ -76,6 +77,9 @@ add_action('init', static function () {
     }
     $id = link_id_by_token($token);
     if (!$id) { return; } // no es nuestro: lo decide Codection
+    // Que WP Super Cache (u otra caché) no guarde la pasarela de este enlace:
+    // si la guardara, seguiría abriéndose después de pagado o anulado.
+    if (!defined('DONOTCACHEPAGE')) { define('DONOTCACHEPAGE', true); }
     $estado = link_status($id);
     if ($estado['code'] === 'pendiente') { return; }
     nocache_headers();

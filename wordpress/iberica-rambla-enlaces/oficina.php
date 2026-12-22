@@ -6,8 +6,8 @@ if (!defined('ABSPATH')) { exit; }
 // Oficina: listado de enlaces de La Rambla, anulación y resumen diario por correo.
 
 function office_email(): string {
-    $correo = setting('correo');
-    if ($correo !== '' && is_email($correo)) { return $correo; }
+    $c = (string) setting('correo');
+    if (is_email($c)) { return $c; }
     $o = get_option('rlg_options');
     return (is_array($o) && !empty($o['correo_administrador']) && is_email($o['correo_administrador'])) ? $o['correo_administrador'] : get_option('admin_email');
 }

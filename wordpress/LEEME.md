@@ -1,6 +1,6 @@
 # Enlaces de pago de La Rambla (módulo de WordPress)
 
-Módulo independiente `iberica-rambla-enlaces` (v0.3, instalable: `iberica-rambla-enlaces-0.3.zip`) que usa el plugin de pago que ya tiene la web
+Módulo independiente `iberica-rambla-enlaces` (v0.4, instalable: `iberica-rambla-enlaces-0.4.zip`) que usa el plugin de pago que ya tiene la web
 (Codection RedSys Link Generator 1.5.2) sin modificarlo. Se puede desactivar sin afectar a los cobros
 habituales de Ibérica: solo actúa sobre sus propios enlaces (`/redsys-link/lrp-…`).
 
@@ -14,25 +14,44 @@ habituales de Ibérica: solo actúa sobre sus propios enlaces (`/redsys-link/lrp
 - Al abrir un enlace anulado, caducado o pagado, el cliente ve un aviso y no llega a la pasarela.
 - Oficina: Herramientas → Cobros La Rambla (listado, estados y anular) y un correo de resumen cada día a las 8:00.
 
-## Activación
-Desde la web, sin tocar archivos: **Ajustes → Cobros La Rambla** (solo administradores). Ahí se marca
-«Permitir que La Rambla genere enlaces», el perfil de Codection (normalmente 1), Bizum y el correo de
-Oficina. La página dice si está activo y qué versión de Codection hay: con una versión distinta de la
-probada (1.5.2) el módulo no genera enlaces aunque esté marcado. Al activar el plugin, todo empieza desmarcado.
+## Activación (sin tocar archivos)
+1. Plugins → Añadir nuevo → Subir plugin → `iberica-rambla-enlaces-0.4.zip` → Instalar (para actualizar: «Reemplazar la actual con la subida»). **No activar** hasta la prueba.
+2. Al activar el plugin, todo queda **apagado**: crea el rol «La Rambla: enlaces de pago», el menú y el correo de las 8:00, pero no genera enlaces.
+3. Ajustes → Enlaces La Rambla: encender «Permitir que La Rambla genere enlaces», perfil de Codection (1), Bizum y correo del resumen.
+   La misma página dice si falta algo (p. ej. otra versión de Codection) y sirve de **interruptor de emergencia**.
+4. Solo funciona con Codection 1.5.2 (versión que tiene la web el 18/12/2026, según su `readme.txt`).
+   Si Codection se actualiza, el módulo se apaga solo hasta revisarlo.
 
-Opcional, en `wp-config.php` (si se define una constante, manda sobre la página y la casilla aparece bloqueada):
+Opcional en `wp-config.php` (si se define, manda sobre la página de ajustes):
 ```php
 define('IBERICA_RAMBLA_CODECTION_ENABLED', true);
-define('IBERICA_RAMBLA_CODECTION_PROFILE', 1);   // perfil de Codection a usar
+define('IBERICA_RAMBLA_CODECTION_PROFILE', 1);
 define('IBERICA_RAMBLA_BIZUM_ENABLED', true);
-// define('IBERICA_RAMBLA_CORREO_OFICINA', 'correo@dominio');
-// define('IBERICA_RAMBLA_CODECTION_VERSION', '1.5.2'); // versión de Codection probada
+define('IBERICA_RAMBLA_CORREO_OFICINA', 'correo@dominio');
+define('IBERICA_RAMBLA_CODECTION_VERSION', '1.5.2');
+define('IBERICA_RAMBLA_MAX_CENTS', 0);          // 0 = sin tope
+define('IBERICA_RAMBLA_CADUCIDAD_HORAS', 48);
 ```
+
+## Lo que hay en la web (revisado el 18/12/2026)
+- Dirección: `https://ibericaseguridad.com` (sin www; la www también responde).
+- WP Super Cache activo: el módulo marca sus enlaces `lrp-…` y el portal como «no guardar en caché» (`DONOTCACHEPAGE`).
+- `/wp-login.php` da 404 (acceso con dirección propia, WPOR Login): comprobar al activar que el portal lleva a La Rambla a la página de acceso buena.
+- Contraseñas de aplicación desactivadas y `/wp-json/wp/v2/users` bloqueado por el servidor: la API REST no sirve para administrar; se hace desde el escritorio.
 
 ## Pruebas
 `wordpress/pruebas`: WordPress Playground aislado, sin red ni TPV. Hace falta el ZIP de Codection
 (`redsys-link-generator.zip`, no incluido) y el ZIP del módulo (`ire2.zip`) junto al blueprint.
-- `blueprint2.json` + `prueba2.php`: flujo completo con Codection 1.5.2 real (28 comprobaciones, v0.2 con constantes).
-- `blueprint3.json` + `prueba3.php`: página de ajustes de la v0.3 con un Codection simulado (solo la cabecera
-  de versión), 15 comprobaciones. Lanzar con `--blueprint-may-read-adjacent-files` y el ZIP del módulo como `ire3.zip`.
-Pendiente: pagos reales en el entorno de pruebas de Redsys y la apertura de enlaces desde un navegador.
+`prueba3.sh`: prueba de la v0.3/v0.4 (ajustes, referencias con espacios, mensajes de error, reenviar enlace pendiente, apagado, versión distinta de Codection y el flujo completo de `prueba2`)
+con un Codection **simulado** (`codection-simulado/`); la integración con el Codection real se probó con `prueba2.php`.
+
+## Prueba en la web real (22/12/2026, v0.3)
+Perfil 2 de Codection («rambla-pruebas»): datos públicos de pruebas de Redsys (FUC 999008881, terminal 001) y entorno Sis-t.
+- Tarjeta de pruebas: enlace LR-PRUEBA1 de 1 € → Redsys «PRUEBAS La Rambla» → autorizado, correo de pago completado,
+  «Pagado» en Herramientas y el enlace reabierto dice «ya está pagado». Sin dinero real.
+- Bizum: el enlace llega a Redsys, pero su simulador de Bizum (ppii-i.redsys.es) no respondía. Queda opcional un Bizum real de 1 €.
+- Velocidad: con el módulo activado y desactivado la web tarda lo mismo (~3 s por página sin caché); la lentitud era del servidor.
+- Para usarlo de verdad: volver el perfil a **1** (TPV real, misma cuenta) antes de dar acceso a La Rambla.
+
+v0.4 (tras la prueba): la referencia admite espacios (se cambian por guiones) y cada error dice qué campo falla;
+si la referencia ya tiene un enlace pendiente, se muestra para reenviarlo en vez de obligar a anularlo.
