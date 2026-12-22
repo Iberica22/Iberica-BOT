@@ -36,4 +36,20 @@ ob_start(); R\show_active('Ya hay un enlace', $r['id'], $d); $html = ob_get_clea
 must(strpos($html, esc_attr($r['link'])) !== false && strpos($html, 'reenvía este mismo enlace') !== false, 'Con un enlace pendiente se muestra el enlace para reenviarlo');
 must(strpos($html, 'wa.me/34600000000') !== false && strpos($html, 'Anular el enlace anterior') !== false, 'Con WhatsApp y la opción de anular');
 wp_delete_post($r['id'], true); delete_option(R\OPTION); // dejar la web de pruebas limpia para prueba2-ajustes
+// v0.5: acceso propio del portal (la web real esconde wp-login.php)
+add_filter('login_url', function () { return '#'; }); // como WPOR Login en la web real
+$lr = wp_create_user('larambla-acceso', 'Clave-Larga-De-Prueba-123', 'lra@example.invalid'); (new WP_User($lr))->set_role(R\ROLE);
+$sub = wp_create_user('suscriptor-acceso', 'Clave-Larga-De-Prueba-123', 'sub@example.invalid');
+wp_set_current_user(0);
+ob_start(); R\show_login(); $html = ob_get_clean();
+must(strpos($html, 'name="pwd"') !== false && strpos($html, 'action="' . esc_url(R\portal_url()) . '"') !== false, 'Sin sesión, el portal muestra su propia pantalla de acceso');
+$n = wp_create_nonce('iberica_rambla_acceso');
+must(R\login_attempt('larambla-acceso', 'mal', $n) === 'Usuario o contraseña incorrectos.', 'Contraseña equivocada: no entra');
+must(R\login_attempt('larambla-acceso', 'Clave-Larga-De-Prueba-123', 'x') !== '', 'Sin la marca de seguridad del formulario: no entra');
+wp_set_current_user(0); $n = wp_create_nonce('iberica_rambla_acceso');
+must(@R\login_attempt('suscriptor-acceso', 'Clave-Larga-De-Prueba-123', $n) === 'Este usuario no tiene acceso a los enlaces de pago.' && !is_user_logged_in(), 'Otro usuario de la web sin el rol: no entra');
+wp_set_current_user(0); $n = wp_create_nonce('iberica_rambla_acceso');
+must(@R\login_attempt('larambla-acceso', 'Clave-Larga-De-Prueba-123', $n) === '' && get_current_user_id() === $lr, 'La Rambla entra con su usuario y contraseña');
+must(strpos(R\logout_url(), 'salir=') !== false, 'Tiene enlace para cerrar sesión');
+require_once ABSPATH . 'wp-admin/includes/user.php'; remove_all_filters('login_url'); wp_delete_user($lr); wp_delete_user($sub); wp_set_current_user(1);
 echo $f ? "\n$f FALLOS\n" : "\nTODO OK\n";

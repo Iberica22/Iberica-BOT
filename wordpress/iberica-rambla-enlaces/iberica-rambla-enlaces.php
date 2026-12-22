@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Ibérica · Enlaces de pago La Rambla
  * Description: Página privada para que La Rambla genere enlaces de tarjeta o Bizum con la pasarela existente. Módulo independiente: se puede desactivar sin afectar a los cobros habituales.
- * Version: 0.4.0
+ * Version: 0.5.0
  * Requires PHP: 7.4
  */
 namespace Iberica\RamblaPago;
@@ -123,6 +123,7 @@ function show_form(string $error = '', array $d = []): void {
       <label class="check"><input type="checkbox" name="factura_iberica" value="1" required> Confirmo que este trabajo lo factura Ibérica y que el importe es lo que le falta por pagar al cliente.</label>
       <button>Revisar</button>
     </form>
+    <p class="fine">Has entrado como <?php echo esc_html(wp_get_current_user()->display_name); ?> · <a href="<?php echo esc_url(logout_url()); ?>">Cerrar sesión</a></p>
     <?php
     page_end();
 }
@@ -207,11 +208,59 @@ add_action('template_redirect', static function () {
     if ($path !== rtrim((string) wp_parse_url(portal_url(), PHP_URL_PATH), '/')) { return; }
     nocache_headers();
     if (!defined('DONOTCACHEPAGE')) { define('DONOTCACHEPAGE', true); }
-    if (!is_user_logged_in()) { wp_safe_redirect(wp_login_url(portal_url())); exit; }
+    // La web esconde wp-login.php (WPOR Login devuelve «#» como dirección de acceso),
+    // así que el portal tiene su propio acceso. Las comprobaciones de seguridad de
+    // WordPress y Wordfence se aplican igual, porque se entra con wp_signon().
+    if (!is_user_logged_in()) {
+        status_header(200);
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['iberica_rambla_acceso'])) {
+            $r = login_attempt(wp_unslash((string) ($_POST['log'] ?? '')), (string) wp_unslash($_POST['pwd'] ?? ''), (string) ($_POST['_wpnonce'] ?? ''));
+            if ($r === '') { wp_safe_redirect(portal_url()); exit; }
+            show_login($r); exit;
+        }
+        show_login(); exit;
+    }
+    if (isset($_GET['salir'])) {
+        if (wp_verify_nonce((string) $_GET['salir'], 'iberica_rambla_salir')) { wp_logout(); }
+        wp_safe_redirect(portal_url()); exit;
+    }
     if (!current_user_can(CAP) && !current_user_can('manage_options')) { wp_die('No tienes acceso a esta página.', '', ['response' => 403]); }
     status_header(200);
     show_form(); exit;
 }, 0);
+
+/** Entrada al portal. Devuelve '' si ha entrado o el motivo si no. */
+function login_attempt(string $login, string $password, string $nonce): string {
+    if (!wp_verify_nonce($nonce, 'iberica_rambla_acceso')) { return 'La página ha caducado. Vuelve a escribir el usuario y la contraseña.'; }
+    if (trim($login) === '' || $password === '') { return 'Escribe el usuario y la contraseña.'; }
+    $user = wp_signon(['user_login' => trim($login), 'user_password' => $password, 'remember' => true], is_ssl());
+    if (is_wp_error($user)) { return 'Usuario o contraseña incorrectos.'; }
+    if (!user_can($user, CAP) && !user_can($user, 'manage_options')) {
+        wp_logout();
+        return 'Este usuario no tiene acceso a los enlaces de pago.';
+    }
+    wp_set_current_user($user->ID);
+    return '';
+}
+
+function show_login(string $error = ''): void {
+    page_start();
+    echo '<h1>Acceso</h1><p class="fine">Enlaces de pago para trabajos que factura Ibérica.</p>';
+    if ($error) { echo '<p class="notice" role="alert">' . esc_html($error) . '</p>'; }
+    ?>
+    <form method="post" action="<?php echo esc_url(portal_url()); ?>">
+      <input type="hidden" name="iberica_rambla_acceso" value="1">
+      <input type="hidden" name="_wpnonce" value="<?php echo esc_attr(wp_create_nonce('iberica_rambla_acceso')); ?>">
+      <label for="log">Usuario</label><input id="log" name="log" autocomplete="username" autocapitalize="none" required>
+      <label for="pwd">Contraseña</label><input id="pwd" name="pwd" type="password" autocomplete="current-password" required>
+      <button>Entrar</button>
+    </form>
+    <p class="fine">¿Has olvidado la contraseña? Llama a Oficina en horario de mañana.</p>
+    <?php
+    page_end();
+}
+
+function logout_url(): string { return add_query_arg('salir', wp_create_nonce('iberica_rambla_salir'), portal_url()); }
 
 function guard(string $nonce): array {
     if (!current_user_can(CAP) && !current_user_can('manage_options')) { wp_die('No tienes acceso a esta función.', '', ['response' => 403]); }
