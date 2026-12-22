@@ -19,8 +19,16 @@ function link_id_by_token(string $token): int {
 
 /** Pagos de Codection asociados al enlace, por estado. */
 function payments(int $id, array $states): array {
-    return get_posts(['post_type' => 'rbw_pago', 'post_status' => $states, 'fields' => 'ids', 'numberposts' => -1,
-        'meta_query' => [['key' => 'rbw-link_id', 'value' => $id]]]);
+    // Consulta directa: el control de los enlaces corre en «init» antes de que Codection
+    // registre sus estados (rbw-completed…), y WP_Query ignora los estados no registrados,
+    // con lo que un pago a medias contaba como pagado (visto en la web el 22/12/2026).
+    global $wpdb;
+    $states = array_values(array_filter($states, 'is_string'));
+    if (!$id || !$states) { return []; }
+    $in = implode(',', array_fill(0, count($states), '%s'));
+    $sql = "SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID
+            WHERE p.post_type = 'rbw_pago' AND p.post_status IN ($in) AND m.meta_key = 'rbw-link_id' AND m.meta_value = %s";
+    return array_map('intval', $wpdb->get_col($wpdb->prepare($sql, array_merge($states, [(string) $id]))));
 }
 
 /** Estado: pagado, en_curso, anulado, caducado o pendiente. */

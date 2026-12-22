@@ -52,4 +52,18 @@ wp_set_current_user(0); $n = wp_create_nonce('iberica_rambla_acceso');
 must(@R\login_attempt('larambla-acceso', 'Clave-Larga-De-Prueba-123', $n) === '' && get_current_user_id() === $lr, 'La Rambla entra con su usuario y contraseña');
 must(strpos(R\logout_url(), 'salir=') !== false, 'Tiene enlace para cerrar sesión');
 require_once ABSPATH . 'wp-admin/includes/user.php'; remove_all_filters('login_url'); wp_delete_user($lr); wp_delete_user($sub); wp_set_current_user(1);
+// v0.5.1: al abrir el enlace, el control corre en «init» ANTES de que Codection registre sus
+// estados. Un pago a medias no debe contar como pagado (fallo visto en la web el 22/12).
+update_option(R\OPTION, ['activo' => true, 'perfil' => 1, 'bizum' => true]); reload();
+$r = R\issue(['reference' => 'LR-PRUEBA-5', 'amount' => '1.00', 'method' => 'card', 'actor' => 1]);
+$p = wp_insert_post(['post_type' => 'rbw_pago', 'post_status' => 'rbw-pending', 'post_title' => 'intento']);
+add_post_meta($p, 'rbw-link_id', $r['id']); add_post_meta($p, 'rbw-tiempo-comienzo-pago', time() - 3600);
+global $wp_post_statuses; $guardados = $wp_post_statuses;
+foreach (['rbw-completed', 'rbw-preauthorized', 'rbw-pending', 'rbw-cancelled'] as $st) { unset($wp_post_statuses[$st]); }
+must(R\link_status($r['id'])['code'] === 'pendiente', 'Con los estados de Codection aún sin registrar, un intento a medias NO cuenta como pagado');
+wp_update_post(['ID' => $p, 'post_status' => 'rbw-completed']);
+must(R\link_status($r['id'])['code'] === 'pagado', 'Y un pago completado sí cuenta como pagado');
+$wp_post_statuses = $guardados;
+must(R\link_status($r['id'])['code'] === 'pagado', 'Igual con los estados registrados');
+wp_delete_post($p, true); wp_delete_post($r['id'], true); delete_option(R\OPTION);
 echo $f ? "\n$f FALLOS\n" : "\nTODO OK\n";
