@@ -75,4 +75,11 @@ must(R\link_status($r['id'])['code'] === 'en_curso', 'Intento de hace 9 minutos:
 update_post_meta($p, 'rbw-tiempo-comienzo-pago', time() - 11 * 60);
 must(R\link_status($r['id'])['code'] === 'pendiente', 'Intento de hace 11 minutos: el enlace vuelve a servir');
 wp_delete_post($p, true); wp_delete_post($r['id'], true); delete_option(R\OPTION);
+// v0.5.3: las visitas de vista previa (WhatsApp…) no abren pago
+must(R\is_preview_request('WhatsApp/2.23.20.0 A', 'GET'), 'WhatsApp (vista previa): no llega a la pasarela');
+must(R\is_preview_request('facebookexternalhit/1.1 Facebot Twitterbot/1.0', 'GET'), 'Vista previa de iPhone/Facebook: no llega');
+must(R\is_preview_request('TelegramBot (like TwitterBot)', 'GET') && R\is_preview_request('', 'GET') && R\is_preview_request('Mozilla/5.0', 'HEAD'), 'Telegram, sin navegador o HEAD: no llega');
+must(!R\is_preview_request('Mozilla/5.0 (Linux; Android 14; SM-A546B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36', 'GET'), 'Móvil Android normal: sí llega a pagar');
+must(!R\is_preview_request('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1', 'GET'), 'iPhone normal: sí llega a pagar');
+must(!R\is_preview_request('Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/450.0;]', 'GET'), 'Navegador dentro de una app: sí llega a pagar');
 echo $f ? "\n$f FALLOS\n" : "\nTODO OK\n";
