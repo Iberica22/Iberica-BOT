@@ -245,3 +245,13 @@ La línea de crédito de Sanuker es la causa más probable del bloqueo, pero no 
   - Preguntar a Karmabox si envían con API Iberica, y desde qué número. Si envían, la app funciona.
 - No se tocan pagos ni socios hasta que conteste Woztell. El 661 e Isabel siguen por Woztell.
 - La bandeja no depende de esto: puede funcionar sobre Woztell y cambiar de proveedor después, número a número.
+
+## La bandeja (23-12-2026, primera versión)
+
+- **Dónde:** `/app`. Los accesos se crean en `/app/equipo` (usuario `admin` y la clave del panel de Marta).
+- **Código:** `bandeja.js` (servidor), `bandeja/` (pantallas), `db.js` (tablas `sesiones` e `invitaciones`).
+- **Proveedor:** todo sale por `mensajeria.js`, así que hoy funciona por Woztell y al pasar un número a Meta no cambia nada en la pantalla.
+- **Hace:** lista con filtros, chat en directo, responder, nota interna, plantillas, asignar, pausar o devolver a Marta, ficha de Zoho, cualificación y guardarla como nota en un parte.
+- **Lo escrito desde el móvil** se recupera del historial de Woztell al abrir el chat (últimos 30 días) y cuando llega el aviso de envío.
+- **Devolver a Marta:** no manda nada al cliente. Lo que el equipo escribió antes de devolverlo ya no la vuelve a pausar.
+- **Falta:** crear un parte desde la bandeja (`crearParteZoho` lo marca todo como Urgencia), mandar fotos y archivos, afinar los criterios de caliente/templado/frío con datos reales, Reparto de partes, Turnos, y Presupuestos y campañas.

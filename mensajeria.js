@@ -387,11 +387,36 @@ async function pruebaDirecta(clave, tel, texto) {
   }
 }
 
+// Plantillas aprobadas de un número que la bandeja sabe rellenar: solo texto,
+// con huecos numerados en el cuerpo ({{1}}, {{2}}…). Las de foto, documento o
+// enlace variable se dejan fuera.
+async function plantillasDe(canal) {
+  const n = numeroPorCanal(canal);
+  if (!n || !process.env.META_TOKEN) return [];
+  const r = await axiosRef.get(urlGraph(`${n.waba}/message_templates`), {
+    params: { fields: "name,status,language,category,components", limit: 200 },
+    headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 15000 });
+  const salida = [];
+  for (const t of r.data?.data || []) {
+    if (t.status !== "APPROVED") continue;
+    const partes = t.components || [];
+    const cuerpo = partes.find((c) => c.type === "BODY")?.text || "";
+    const resto = partes.filter((c) => c.type !== "BODY");
+    if (!cuerpo || resto.some((c) => c.type === "HEADER" && c.format !== "TEXT")) continue;
+    if (resto.some((c) => /\{\{/.test(JSON.stringify({ t: c.text, b: c.buttons?.map((b) => b.url) })))) continue;
+    if (resto.some((c) => (c.buttons || []).some((b) => !["QUICK_REPLY", "URL", "PHONE_NUMBER"].includes(b.type)))) continue;
+    const huecos = [...new Set((cuerpo.match(/\{\{[^}]*\}\}/g) || []).map((x) => x.replace(/[{}\s]/g, "")))];
+    if (huecos.some((h, i) => !huecos.includes(String(i + 1)))) continue;
+    salida.push({ nombre: t.name, idioma: t.language, categoria: t.category, cuerpo, huecos: huecos.length });
+  }
+  return salida.sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
+
 let axiosRef = null;
 module.exports = function crearMensajeria({ axios }) {
   axiosRef = axios;
   return { NUMEROS, esMeta, estado, enviarRespuestas, enviarTexto, enviarPlantilla,
-    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero, diagnostico, registro, anotar, pruebaDirecta };
+    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero, diagnostico, registro, anotar, pruebaDirecta, plantillasDe };
 };
 // Para las pruebas
 module.exports._internos = { aMensajeMeta, mensajeAEvento, eventosDesdeMeta, firmaValida, verificarSuscripcion, esMeta, numeroPorCanal };

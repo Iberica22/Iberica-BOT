@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Bandeja · Ibérica</title>
+<link rel="stylesheet" href="/app/app.css">
+</head>
+<body>
+<div id="acceso" class="acceso" hidden>
+  <form id="formAcceso" class="tarjeta">
+    <div class="logo" aria-hidden="true">I</div>
+    <h1 id="tituloAcceso">Bandeja de la oficina</h1>
+    <p id="textoAcceso">Entra con tu usuario.</p>
+    <label id="campoUsuario">Usuario <input id="usuario" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <label>Contraseña <input id="clave" type="password" autocomplete="current-password" required></label>
+    <label id="campoRepetir" hidden>Repite la contraseña <input id="clave2" type="password" autocomplete="new-password"></label>
+    <p id="errorAcceso" class="error" role="alert"></p>
+    <button class="principal" id="botonAcceso">Entrar</button>
+  </form>
+</div>
+
+<div id="app" class="raiz" data-vista="lista" hidden>
+  <nav class="menu" aria-label="Menú de la app">
+    <button type="button" id="plegar" class="icono" aria-label="Plegar el menú"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+    <div class="marca"><div class="logo" aria-hidden="true">I</div><div class="txt"><b>Ibérica</b><small>Oficina</small></div></div>
+    <div class="enlace activo" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg><span class="txt">Bandeja</span><span id="sinLeer" class="cuenta" hidden></span></div>
+    <div class="enlace pronto" title="Próximamente"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg><span class="txt">Reparto de partes<small>Próximamente</small></span></div>
+    <div class="enlace pronto" title="Próximamente"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="txt">Turnos<small>Próximamente</small></span></div>
+    <div class="enlace pronto" title="Próximamente"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg><span class="txt">Presupuestos y campañas<small>Próximamente</small></span></div>
+    <div class="yo"><div class="avatar" id="inicial" aria-hidden="true"></div><div class="txt"><b id="miNombre"></b><button type="button" id="salir" class="comoEnlace">Salir</button></div></div>
+  </nav>
+
+  <section class="lista" aria-label="Conversaciones">
+    <div class="listaCab">
+      <div class="fila"><h1>Bandeja</h1><span id="conexion" class="tenue" role="status"></span></div>
+      <label class="etiqueta">Buscar <input type="search" id="buscar" placeholder="Cliente, teléfono, texto o persona"></label>
+      <div id="filtros" class="chips" role="group" aria-label="Filtrar por número"></div>
+      <div id="personas" class="chips" role="group" aria-label="Persona del equipo" hidden></div>
+      <label class="casilla"><input type="checkbox" id="soloSinLeer"> Solo sin leer</label>
+    </div>
+    <div id="conversaciones" class="conversaciones"></div>
+  </section>
+
+  <main class="chat">
+    <div id="vacio" class="vacio">Elige una conversación de la lista.</div>
+    <div id="panelChat" class="panelChat" hidden>
+      <header class="chatCab">
+        <button type="button" id="volver" class="icono soloMovil" aria-label="Volver a la lista"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="quien"><div id="cNombre" class="cNombre"></div><div id="cDatos" class="tenue"></div></div>
+        <span id="cEstado" class="chip"></span>
+        <label class="asignar">Asignada a <select id="asignada"></select></label>
+        <button type="button" id="botonMarta" class="secundario"></button>
+        <button type="button" id="verFicha" class="secundario soloMovil">Ficha</button>
+      </header>
+      <div id="aviso" class="aviso" role="status" hidden></div>
+      <div id="mensajes" class="mensajes" role="log" aria-label="Mensajes" tabindex="0"></div>
+      <form id="escribir" class="escribir">
+        <div id="modos" class="chips" role="group" aria-label="Tipo de mensaje"></div>
+        <div id="zonaPlantilla" hidden>
+          <label class="etiqueta">Plantilla aprobada <select id="plantilla"></select></label>
+          <div id="huecos" class="huecos"></div>
+          <div id="previa" class="previa" hidden></div>
+        </div>
+        <label class="etiqueta" id="zonaTexto"><span id="ayuda"></span><textarea id="texto" rows="2"></textarea></label>
+        <p id="errorEnvio" class="error" role="alert"></p>
+        <div class="fila"><span id="avisoEnvio" class="tenue"></span><button class="principal" id="enviar">Enviar</button></div>
+      </form>
+    </div>
+  </main>
+
+  <aside id="ficha" class="ficha" aria-label="Ficha del cliente" hidden>
+    <div class="fila"><h2>Ficha</h2><button type="button" id="cerrarFicha" class="secundario soloMovil">Volver al chat</button></div>
+    <dl id="datosFicha"></dl>
+    <a id="zoho" target="_blank" rel="noopener noreferrer" hidden>Abrir en Zoho</a>
+    <div class="bloque">
+      <div class="fila"><h2>Cualificación</h2><span class="tenue">La hace Marta</span></div>
+      <div id="temp" class="temp"><b id="tempTitulo"></b><span id="tempMotivo"></span></div>
+      <div id="corregir" hidden><p class="tenue">¿No es así? Corrígelo:</p><div id="temps" class="chips" role="group" aria-label="Corregir la temperatura"></div></div>
+      <dl id="datosCual"></dl>
+      <div id="guardarParte" hidden>
+        <label class="etiqueta">Parte <select id="parte"></select></label>
+        <button type="button" id="botonParte" class="secundario">Guardar en el parte</button>
+      </div>
+      <p id="notaParte" class="tenue" role="status"></p>
+    </div>
+  </aside>
+</div>
+<script src="/app/app.js"></script>
+</body>
+</html>

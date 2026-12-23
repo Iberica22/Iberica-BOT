@@ -58,7 +58,13 @@ const horasPausaTakeover = (canal) => CANALES_EQUIPO.includes(canal) ? PAUSA_TAK
 const ultimaIntervencion = {}; // "canal_tel" -> ts del último mensaje escrito por una persona
 const PAUSA_AGENTE_H   = 8; // cuando el cliente pide hablar con una persona
 
+// Chats que una persona ha devuelto a Marta desde la bandeja: { clave: ts }.
+// Lo que el equipo escribió antes de ese momento ya no vuelve a pausarla.
+const devueltasAMarta = {};
+let bandeja = null; // bandeja de la oficina (/app); se monta al final del archivo
+
 function pausarBot(clave, horas, motivo) {
+  if (devueltasAMarta[clave]) { delete devueltasAMarta[clave]; redisSet("iberica:devueltasAMarta", devueltasAMarta); }
   botActivo[clave] = false;
   pausaExpira[clave] = Date.now() + horas * 3600 * 1000;
   redisSet("iberica:botActivo", botActivo);
@@ -276,11 +282,14 @@ function manejarAcuseEnvio(body, tipo) {
   // También si el chat es con alguien del equipo (Mari, Nieves…) que está
   // probando: los avisos internos salen por la API, nunca desde la app.
   if (esWamidDeApp(wamid)) {
+    // Acuse tardío (entregado/leído) de un mensaje anterior a devolver el chat a Marta
+    if (devueltasAMarta[`${canal}_${telefono}`] && tipo !== "SENT") return;
     // Escrito a mano desde el móvil: pausa SIEMPRE, también si el cliente
     // aún no había hablado con Marta (p. ej. Noemí le escribe primero desde
     // el 670 71 02 02 y el cliente contesta: Marta no debe meterse).
     registrarAcuseAjeno({ tipo, canal: CANALES_AGENTES[canal] || canal, telefono, pista, accion: conocido() ? "pausa (app)" : "pausa (app, cliente nuevo)" });
     pausarPorIntervencion(canal, telefono, "respuesta manual desde la app de WhatsApp");
+    if (tipo === "SENT" && bandeja) setTimeout(() => bandeja.refrescar(canal, telefono), 3000);
     return;
   }
   if (NOMBRES_AGENTES[telefono]) return;   // notificación interna a un agente
@@ -2105,6 +2114,8 @@ async function cargarEstadoDesdeRedis() {
   if (seguimientosGuardados) Object.assign(seguimientosPresu, seguimientosGuardados);
   const presuHistGuardado = await redisGet("iberica:presuHistorial");
   if (Array.isArray(presuHistGuardado)) presuHistorial = presuHistGuardado;
+  const devueltasGuardadas = await redisGet("iberica:devueltasAMarta");
+  if (devueltasGuardadas) Object.assign(devueltasAMarta, devueltasGuardadas);
   if (botActivoGuardado) Object.assign(botActivo, botActivoGuardado);
   if (actividadGuardada) Object.assign(actividad, actividadGuardada);
   if (pausasGuardadas) Object.assign(pausaExpira, pausasGuardadas);
@@ -5273,14 +5284,14 @@ const textoChatWoztell = (n) => {
   return typeof d.text === "string" ? d.text : (d.text?.body || d.caption || "");
 };
 const cachePersonaReciente = new Map(); // "canal_member" -> { ts, valor }
-async function personaEscribioHaPoco(channelId, memberId) {
+async function personaEscribioHaPoco(channelId, memberId, telefono) {
   const k = `${channelId}_${memberId}`;
   const c = cachePersonaReciente.get(k);
   if (c && Date.now() - c.ts < 60 * 1000) return c.valor;
   let valor = false;
   try {
     const horas = horasPausaTakeover(channelId);
-    const nodos = await historialWoztell(channelId, { memberId, desde: Date.now() - horas * 3600 * 1000, hasta: Date.now(), max: 40 });
+    const nodos = await historialWoztell(channelId, { memberId, desde: Math.max(Date.now() - horas * 3600 * 1000, devueltasAMarta[`${channelId}_${telefono}`] || 0), hasta: Date.now(), max: 40 });
     valor = nodos.some((n) => autorChatWoztell(n) === "persona");
   } catch (e) { console.error("[Takeover] Historial Woztell:", e.message); }
   cachePersonaReciente.set(k, { ts: Date.now(), valor });
@@ -5652,7 +5663,7 @@ function guardarSalidaEnBD(body, opciones, r) {
     db.guardarMensaje({
       canal: body.channelId, telefono: tel, autor: opciones?.autor || "marta", autorNombre: opciones?.autorNombre || "Marta",
       tipo: tipo === "TEMPLATE" ? "plantilla" : "texto",
-      texto: tipo === "TEMPLATE" ? `Plantilla «${item.elementName}»${parametros.length ? ": " + parametros.join(" · ") : ""}` : item.text,
+      texto: tipo === "TEMPLATE" ? opciones?.textoVisible || `Plantilla «${item.elementName}»${parametros.length ? ": " + parametros.join(" · ") : ""}` : item.text,
       wamid, estado: res?.ok === 0 ? "fallido" : "enviado", proveedor: r?.data?.proveedor || "woztell",
     });
   });
@@ -5954,7 +5965,7 @@ async function manejarWebhook(req, res) {
     // escrito a este cliente en las últimas horas (desde la app del móvil o
     // desde el inbox). Así Marta no se mete aunque no le llegara el acuse.
     if (!enFlujoResena && !botPausado(claveBot) && CANALES_EQUIPO.includes(channelId) && memberId &&
-        await personaEscribioHaPoco(channelId, memberId)) {
+        await personaEscribioHaPoco(channelId, memberId, telefono)) {
       pausarPorIntervencion(channelId, telefono, "una persona del equipo escribió hace poco (historial de Woztell)");
     }
     if (!enFlujoResena && botPausado(claveBot)) {
@@ -8327,6 +8338,33 @@ async function ver(id){
 }
 cargar();
 </script></main></body></html>`);
+});
+
+// ============================================================
+// BANDEJA DE LA OFICINA (/app) — ver bandeja.js
+// ============================================================
+bandeja = require("./bandeja")(app, {
+  db, mensajeria, openai, authAdmin, botPausado, pausarPorIntervencion, esBaja, claveBaja,
+  registrarEnvioBot, registrarWamidsEnvio, buscarOCrearMiembroWoztell, dentroDeHorario, martaEnInstagram,
+  historialWoztell, autorChatWoztell, textoChatWoztell, contactoZohoPorTelefono, zohoGet, notaEnZoho,
+  actividad, pausaExpira, seguimientosPresu, telefonoInterno, PLANTILLAS_INTERNAS, CANAL_INSTAGRAM,
+  canales: [
+    { id: CANAL_SOPORTE_MARTA, nombre: "661 Soporte", grupo: "661" },
+    { id: CANAL_CAMPANA_NAVIDAD, nombre: "674 Campañas", grupo: "674" },
+    { id: CANAL_INSTAGRAM, nombre: "Instagram", grupo: "instagram" },
+    ...CANALES_EQUIPO.map((id) => ({ id, nombre: CANALES_AGENTES[id] === "Jose" ? "José" : CANALES_AGENTES[id], grupo: "equipo" })),
+  ],
+  // Pausar o devolver a Marta a mano, sin mandarle nada al cliente
+  ponerMarta(canal, telefono, activa) {
+    const clave = `${canal}_${telefono}`;
+    botActivo[clave] = !!activa;
+    delete pausaExpira[clave];
+    if (activa) { devueltasAMarta[clave] = Date.now(); cachePersonaReciente.clear(); }
+    else delete devueltasAMarta[clave];
+    redisSet("iberica:botActivo", botActivo);
+    redisSet("iberica:pausaExpira", pausaExpira);
+    redisSet("iberica:devueltasAMarta", devueltasAMarta);
+  },
 });
 
 // ============================================================

@@ -50,6 +50,21 @@ CREATE TABLE IF NOT EXISTS usuarios (
   activo    BOOLEAN NOT NULL DEFAULT TRUE,
   creado    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Accesos de la bandeja: solo se guardan huellas, nunca el valor real
+CREATE TABLE IF NOT EXISTS sesiones (
+  huella     TEXT PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  expira     TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE IF NOT EXISTS invitaciones (
+  huella     TEXT PRIMARY KEY,
+  usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  expira     TIMESTAMPTZ NOT NULL
+);
+INSERT INTO usuarios (nombre, email, rol) VALUES
+  ('Noemí', 'noemi', 'admin'), ('Mari', 'mari', 'oficina'), ('José', 'jose', 'oficina'),
+  ('Isabel', 'isabel', 'oficina'), ('Nieves', 'nieves', 'oficina')
+ON CONFLICT (email) DO NOTHING;
 `;
 
 function iniciar() {
@@ -75,8 +90,12 @@ function avisar(evento) {
   for (const f of oyentes) { try { f(evento); } catch (_) {} }
 }
 
+// Un móvil español sin prefijo es el mismo cliente que con el 34 delante
+const normalizarTel = (t) => (/^[6789]\d{8}$/.test(String(t)) ? `34${t}` : String(t));
+
 // Busca o crea la conversación de (canal, teléfono)
 async function conversacion(canal, telefono, nombre) {
+  telefono = normalizarTel(telefono);
   const r = await pool.query(
     `INSERT INTO conversaciones (canal, telefono, nombre) VALUES ($1, $2, $3)
      ON CONFLICT (canal, telefono) DO UPDATE SET nombre = COALESCE(conversaciones.nombre, EXCLUDED.nombre)
@@ -99,7 +118,7 @@ async function guardarMensaje(m) {
     const msg = r.rows[0];
     if (!msg) return null; // ya estaba (mismo wamid)
     const esCliente = m.autor === "cliente";
-    if (m.autor !== "nota") {
+    if (!["nota", "sistema"].includes(m.autor)) {
       await pool.query(
         `UPDATE conversaciones SET ultimo_ts = $2, ultimo_texto = $3,
            ultimo_cliente_ts = CASE WHEN $4 THEN $2 ELSE ultimo_cliente_ts END,
@@ -124,17 +143,48 @@ async function actualizarEstado(wamid, estado) {
 async function marcarPausa(canal, telefono, pausada) {
   try {
     if (!(await activa())) return;
-    const r = await pool.query(`UPDATE conversaciones SET marta_pausada = $3 WHERE canal = $1 AND telefono = $2 RETURNING id`, [canal, String(telefono), !!pausada]);
+    const r = await pool.query(`UPDATE conversaciones SET marta_pausada = $3 WHERE canal = $1 AND telefono = $2 RETURNING id`, [canal, normalizarTel(telefono), !!pausada]);
     if (r.rows[0]) avisar({ tipo: "conversacion", conversacionId: r.rows[0].id });
   } catch (e) { console.error("[BD] marcarPausa:", e.message); }
 }
 
+// Mensajes recuperados del historial del proveedor (lo que el equipo escribe
+// en el móvil no llega por el webhook). No cuentan como «sin leer». Un mensaje
+// ya guardado sin su identificador se reconoce por autor, texto y hora.
+async function importarMensajes(conversacionId, lista) {
+  if (!(await activa()) || !lista?.length) return 0;
+  let nuevos = 0;
+  for (const m of lista) {
+    const ts = new Date(m.ts);
+    if (isNaN(ts)) continue;
+    const r = await pool.query(
+      `INSERT INTO mensajes (conversacion_id, wamid, autor, autor_nombre, tipo, texto, estado, proveedor, ts)
+       SELECT $1::bigint, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text, 'woztell', $8::timestamptz
+       WHERE NOT EXISTS (SELECT 1 FROM mensajes WHERE conversacion_id = $1 AND (tipo = 'plantilla' OR COALESCE(texto, '') = COALESCE($6, ''))
+         AND (autor = 'cliente') = ($3 = 'cliente') AND autor NOT IN ('nota', 'sistema') AND tipo = $5
+         AND ts BETWEEN $8::timestamptz - interval '90 seconds' AND $8::timestamptz + interval '90 seconds')
+       ON CONFLICT (wamid) DO NOTHING RETURNING id`,
+      [conversacionId, m.wamid || null, m.autor, m.autorNombre || null, m.tipo || "texto", m.texto || null, m.autor === "cliente" ? null : "enviado", ts]);
+    nuevos += r.rowCount;
+  }
+  if (nuevos) {
+    await pool.query(
+      `UPDATE conversaciones c SET ultimo_ts = u.ts, ultimo_texto = LEFT(COALESCE(u.texto, '[' || u.tipo || ']'), 300),
+         ultimo_cliente_ts = GREATEST(c.ultimo_cliente_ts, (SELECT max(ts) FROM mensajes WHERE conversacion_id = $1 AND autor = 'cliente'))
+       FROM (SELECT * FROM mensajes WHERE conversacion_id = $1 AND autor NOT IN ('nota', 'sistema') ORDER BY ts DESC LIMIT 1) u
+       WHERE c.id = $1`, [conversacionId]);
+    avisar({ tipo: "mensaje", conversacionId });
+  }
+  return nuevos;
+}
+
 // ── Consultas para la bandeja ───────────────────────────────
-async function listarConversaciones({ canales, buscar, limite = 100 } = {}) {
+async function listarConversaciones({ canales, buscar, sinLeer, limite = 100 } = {}) {
   if (!(await activa())) return [];
   const params = [], conds = [];
   if (canales?.length) { params.push(canales); conds.push(`canal = ANY($${params.length})`); }
-  if (buscar) { params.push(`%${buscar}%`); conds.push(`(nombre ILIKE $${params.length} OR telefono ILIKE $${params.length} OR ultimo_texto ILIKE $${params.length})`); }
+  if (sinLeer) conds.push("no_leidos > 0");
+  if (buscar) { params.push(`%${buscar.replace(/[\\%_]/g, "\\$&")}%`); conds.push(`(nombre ILIKE $${params.length} OR telefono ILIKE $${params.length} OR ultimo_texto ILIKE $${params.length} OR asignada ILIKE $${params.length})`); }
   params.push(Math.min(500, limite));
   const r = await pool.query(`SELECT * FROM conversaciones ${conds.length ? "WHERE " + conds.join(" AND ") : ""}
     ORDER BY ultimo_ts DESC LIMIT $${params.length}`, params);
@@ -165,7 +215,7 @@ async function actualizarConversacion(id, cambios) {
 }
 
 module.exports = {
-  iniciar, activa, guardarMensaje, actualizarEstado, marcarPausa,
+  iniciar, activa, guardarMensaje, importarMensajes, actualizarEstado, marcarPausa,
   listarConversaciones, mensajesDe, conversacionPorId, actualizarConversacion,
   suscribir: (f) => { oyentes.add(f); return () => oyentes.delete(f); },
   consulta: async (sql, params) => ((await activa()) ? pool.query(sql, params) : { rows: [] }),
