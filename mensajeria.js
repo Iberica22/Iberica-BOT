@@ -369,9 +369,12 @@ async function diagnostico(clave) {
 
 // Envío de prueba por Meta aunque el número siga en Woztell (no cambia el
 // interruptor): sirve para comprobar si Meta deja enviar sin tocar a los clientes.
+// El 672 69 21 71 es de Karmabox: solo está aquí para el envío de prueba. No va
+// en NUMEROS a propósito, para que Marta nunca lo atienda ni escriba desde él.
+const PHONE_ID_672 = "1032615513264372";
 async function pruebaDirecta(clave, tel, texto, otraApp = false) {
-  const n = NUMEROS.find((x) => x.clave === clave);
-  const phoneId = n && process.env[n.varPhoneId];
+  const n = clave === "672" ? { clave } : NUMEROS.find((x) => x.clave === clave);
+  const phoneId = clave === "672" ? PHONE_ID_672 : n && process.env[n.varPhoneId];
   // otraApp: el mismo envío con la clave de otra app de Meta (META_TOKEN_PRUEBA),
   // para saber si el fallo es de la app o del número. No se usa para nada más.
   const varToken = otraApp ? "META_TOKEN_PRUEBA" : "META_TOKEN", token = process.env[varToken];

@@ -258,6 +258,7 @@ La línea de crédito de Sanuker es la causa más probable del bloqueo, pero no 
 
 ## Karmabox usa otra app (23-12-2026)
 
-- Envían y reciben (dicho por ellos) con **APIIBERICA** (1272169314299066), también de Ibérica Security & Service. Número: identificador 1032615513264372; falta saber qué teléfono es.
+- Envían y reciben (dicho por ellos) con **APIIBERICA** (1272169314299066), también de Ibérica Security & Service. Número: identificador 1032615513264372 = **672 69 21 71**, WABA 1732504244379149, de Ibérica: sin socios (sin Sanuker), sin método de pago, sin coexistencia y con 0 mensajes entre el 25-11 y el 22-12.
 - El webhook general de API Iberica es suyo y dicen que está en uso pero se puede quitar. **No se quita** mientras no confirmen que no pierden nada.
-- Prueba pendiente: enviar desde el número de Isabel con APIIBERICA (`/admin/api/mensajeria/prueba-directa/isabel?tel=…&app=karmabox`, clave en `META_TOKEN_PRUEBA`). Si sale, falla la app de Marta; si da el mismo error, es el número o Woztell.
+- **Prueba preferida**: enviar desde el 672 con la app de Marta (`/admin/api/mensajeria/prueba-directa/672?tel=…`). Solo hace falta dar a «Marta API» acceso a esa cuenta. Si sale, la app y la clave de Marta están bien.
+- Alternativa: enviar desde el número de Isabel con APIIBERICA (`/admin/api/mensajeria/prueba-directa/isabel?tel=…&app=karmabox`, clave en `META_TOKEN_PRUEBA`). Si sale, falla la app de Marta; si da el mismo error, es el número o Woztell.
