@@ -225,3 +225,13 @@ Objetivo: **todos** los números fuera de Woztell para poder darse de baja.
   - `/admin/api/mensajeria/diagnostico/:clave`
   - `/admin/api/mensajeria/registro`
   - `/admin/api/mensajeria/prueba-directa/:clave?tel=`
+
+### Orden del cambio del 661 (23-12-2026, pendiente de fecha)
+
+La línea de crédito de Sanuker es la causa más probable del bloqueo, pero no está demostrada. Se va de menos a más drástico, probando con `prueba-directa/661` tras cada paso:
+
+1. Mirar sin tocar: si Woztell deja reconectar el número y con qué ID de canal, y si Meta deja poner tarjeta propia.
+2. Noemí pone la tarjeta de Ibérica en la cuenta del 661. Probar.
+3. Solo si sigue el error 10: quitar a Sanuker como socio de esa cuenta. Probar. A partir de aquí la vuelta atrás depende de poder reconectar en Woztell.
+4. Si envía: `MENSAJERIA_661=meta` y prueba real.
+5. No borrar el canal en Woztell hasta llevar unos días bien: su ID (`69fda40ba6876fcf26d5407f`) está escrito en el código y al reconectar podría cambiar.
