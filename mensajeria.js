@@ -382,17 +382,25 @@ async function pruebaDirecta(clave, tel, texto, otraApp = false) {
   const h = { headers: { Authorization: `Bearer ${token}` }, timeout: 20000 };
   const app = await axiosRef.get(urlGraph("app"), h).then((r) => ({ id: r.data?.id, nombre: r.data?.name }))
     .catch((e) => ({ error: e.response?.data?.error?.message || e.message }));
+  // Estado del número: si Meta no lo tiene registrado en la API, no puede enviar.
+  // Campo a campo si falla el conjunto, para no perder los que sí contesta.
+  const estadoNumero = {};
+  const campos = ["display_phone_number", "verified_name", "status", "platform_type", "is_on_biz_app", "code_verification_status", "name_status", "account_mode", "health_status"];
+  await Promise.all(campos.map((f) => axiosRef.get(urlGraph(phoneId), { ...h, params: { fields: f } })
+    .then((r) => { estadoNumero[f] = r.data?.[f] ?? null; })
+    .catch((e) => { estadoNumero[f] = `error: ${e.response?.data?.error?.message || e.message}`; })));
   let to = soloDigitos(tel); if (to.length === 9) to = `34${to}`;
+  const destino = `${to.length} cifras, …${to.slice(-4)}`;
   try {
     const r = await axiosRef.post(urlGraph(`${phoneId}/messages`),
       { messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { body: texto || "Prueba de envío por Meta" } },
       h);
     anotar("prueba-directa", { numero: clave, app: app.nombre || app.id, destino: `…${to.slice(-4)}`, ok: true });
-    return { ok: true, app, id: r.data?.messages?.[0]?.id };
+    return { ok: true, app, destino, estadoNumero, id: r.data?.messages?.[0]?.id };
   } catch (e) {
     const x = e.response?.data?.error || { message: e.message };
     anotar("prueba-directa", { numero: clave, app: app.nombre || app.id, destino: `…${to.slice(-4)}`, ok: false, error: { code: x.code, subcode: x.error_subcode, message: x.message } });
-    return { ok: false, app, error: { codigo: x.code, subcodigo: x.error_subcode, mensaje: x.message, mensajeUsuario: x.error_user_msg, detalles: x.error_data?.details, fbtrace: x.fbtrace_id } };
+    return { ok: false, app, destino, estadoNumero, error: { codigo: x.code, subcodigo: x.error_subcode, mensaje: x.message, mensajeUsuario: x.error_user_msg, detalles: x.error_data?.details, fbtrace: x.fbtrace_id } };
   }
 }
 
