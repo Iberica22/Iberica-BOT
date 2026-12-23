@@ -237,7 +237,16 @@ async function descargarMedia(mediaId) {
 
 // Conecta (o vuelve a conectar) un número a la Cloud API. Hace falta el PIN
 // de 6 cifras de la verificación en dos pasos (variable META_PIN_<clave>).
+// Los números del equipo viven a la vez en la app del móvil (coexistencia).
+// Registrarlos o verificarlos como si fueran solo de API podría echar a la
+// persona de su WhatsApp, así que aquí no se permite.
+const SOLO_API = ["674", "661"];
+function exigirSoloApi(clave) {
+  if (!SOLO_API.includes(clave)) throw new Error(`el número ${clave} se usa en la app del móvil: no se registra ni se verifica desde aquí`);
+}
+
 async function registrarNumero(clave) {
+  exigirSoloApi(clave);
   const n = NUMEROS.find((x) => x.clave === clave);
   if (!n) throw new Error(`número ${clave} desconocido`);
   const phoneId = process.env[n.varPhoneId];
@@ -252,6 +261,7 @@ async function registrarNumero(clave) {
 // número). Hace falta cuando Meta dice code_verification_status NOT_VERIFIED,
 // antes de registrar el número.
 async function pedirCodigo(clave, metodo = "SMS") {
+  exigirSoloApi(clave);
   const n = NUMEROS.find((x) => x.clave === clave);
   const phoneId = n && process.env[n.varPhoneId];
   if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n ? n.varPhoneId : "número"} o META_TOKEN`);
@@ -261,6 +271,7 @@ async function pedirCodigo(clave, metodo = "SMS") {
   return res.data;
 }
 async function verificarCodigo(clave, codigo) {
+  exigirSoloApi(clave);
   const n = NUMEROS.find((x) => x.clave === clave);
   const phoneId = n && process.env[n.varPhoneId];
   if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n ? n.varPhoneId : "número"} o META_TOKEN`);
