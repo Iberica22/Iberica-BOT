@@ -4834,10 +4834,11 @@ app.post("/admin/api/mensajeria/suscribir/:clave", authAdmin, async (req, res) =
 });
 // GET /admin/api/mensajeria/prueba-directa/661?tel=6XXXXXXXX&texto=hola
 // → manda un texto por Meta aunque el número siga en Woztell (los clientes no se enteran)
+// &app=karmabox → lo mismo con la app APIIBERICA (clave en META_TOKEN_PRUEBA)
 app.get("/admin/api/mensajeria/prueba-directa/:clave", authAdmin, async (req, res) => {
   const tel = String(req.query.tel || "").replace(/\D/g, "");
   if (tel.length < 9) return res.status(400).json({ ok: false, error: "pon ?tel=6XXXXXXXX (un móvil que haya escrito a ese número en las últimas 24 h)" });
-  try { res.json(await mensajeria.pruebaDirecta(req.params.clave, tel, String(req.query.texto || "Prueba de envío por Meta (Marta)"))); }
+  try { res.json(await mensajeria.pruebaDirecta(req.params.clave, tel, String(req.query.texto || "Prueba de envío por Meta (Marta)"), req.query.app === "karmabox")); }
   catch (e) { res.status(400).json({ ok: false, error: e.message }); }
 });
 app.post("/admin/api/mensajeria/prueba", authAdmin, async (req, res) => {

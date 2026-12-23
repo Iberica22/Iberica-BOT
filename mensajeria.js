@@ -369,21 +369,27 @@ async function diagnostico(clave) {
 
 // Envío de prueba por Meta aunque el número siga en Woztell (no cambia el
 // interruptor): sirve para comprobar si Meta deja enviar sin tocar a los clientes.
-async function pruebaDirecta(clave, tel, texto) {
+async function pruebaDirecta(clave, tel, texto, otraApp = false) {
   const n = NUMEROS.find((x) => x.clave === clave);
   const phoneId = n && process.env[n.varPhoneId];
-  if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n ? n.varPhoneId : "número"} o META_TOKEN`);
+  // otraApp: el mismo envío con la clave de otra app de Meta (META_TOKEN_PRUEBA),
+  // para saber si el fallo es de la app o del número. No se usa para nada más.
+  const varToken = otraApp ? "META_TOKEN_PRUEBA" : "META_TOKEN", token = process.env[varToken];
+  if (!phoneId || !token) throw new Error(`falta ${!n ? "número" : !phoneId ? n.varPhoneId : varToken}`);
+  const h = { headers: { Authorization: `Bearer ${token}` }, timeout: 20000 };
+  const app = await axiosRef.get(urlGraph("app"), h).then((r) => ({ id: r.data?.id, nombre: r.data?.name }))
+    .catch((e) => ({ error: e.response?.data?.error?.message || e.message }));
   let to = soloDigitos(tel); if (to.length === 9) to = `34${to}`;
   try {
     const r = await axiosRef.post(urlGraph(`${phoneId}/messages`),
       { messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { body: texto || "Prueba de envío por Meta" } },
-      { headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 20000 });
-    anotar("prueba-directa", { numero: clave, destino: `…${to.slice(-4)}`, ok: true });
-    return { ok: true, id: r.data?.messages?.[0]?.id };
+      h);
+    anotar("prueba-directa", { numero: clave, app: app.nombre || app.id, destino: `…${to.slice(-4)}`, ok: true });
+    return { ok: true, app, id: r.data?.messages?.[0]?.id };
   } catch (e) {
     const x = e.response?.data?.error || { message: e.message };
-    anotar("prueba-directa", { numero: clave, destino: `…${to.slice(-4)}`, ok: false, error: { code: x.code, subcode: x.error_subcode, message: x.message } });
-    return { ok: false, error: { codigo: x.code, subcodigo: x.error_subcode, mensaje: x.message, mensajeUsuario: x.error_user_msg, detalles: x.error_data?.details, fbtrace: x.fbtrace_id } };
+    anotar("prueba-directa", { numero: clave, app: app.nombre || app.id, destino: `…${to.slice(-4)}`, ok: false, error: { code: x.code, subcode: x.error_subcode, message: x.message } });
+    return { ok: false, app, error: { codigo: x.code, subcodigo: x.error_subcode, mensaje: x.message, mensajeUsuario: x.error_user_msg, detalles: x.error_data?.details, fbtrace: x.fbtrace_id } };
   }
 }
 

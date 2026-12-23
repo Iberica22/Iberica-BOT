@@ -255,3 +255,9 @@ La línea de crédito de Sanuker es la causa más probable del bloqueo, pero no 
 - **Lo escrito desde el móvil** se recupera del historial de Woztell al abrir el chat (últimos 30 días) y cuando llega el aviso de envío.
 - **Devolver a Marta:** no manda nada al cliente. Lo que el equipo escribió antes de devolverlo ya no la vuelve a pausar.
 - **Falta:** crear un parte desde la bandeja (`crearParteZoho` lo marca todo como Urgencia), mandar fotos y archivos, afinar los criterios de caliente/templado/frío con datos reales, Reparto de partes, Turnos, y Presupuestos y campañas.
+
+## Karmabox usa otra app (23-12-2026)
+
+- Envían y reciben (dicho por ellos) con **APIIBERICA** (1272169314299066), también de Ibérica Security & Service. Número: identificador 1032615513264372; falta saber qué teléfono es.
+- El webhook general de API Iberica es suyo y dicen que está en uso pero se puede quitar. **No se quita** mientras no confirmen que no pierden nada.
+- Prueba pendiente: enviar desde el número de Isabel con APIIBERICA (`/admin/api/mensajeria/prueba-directa/isabel?tel=…&app=karmabox`, clave en `META_TOKEN_PRUEBA`). Si sale, falla la app de Marta; si da el mismo error, es el número o Woztell.
