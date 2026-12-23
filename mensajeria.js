@@ -344,6 +344,8 @@ async function diagnostico(clave) {
   out.appsSuscritas = await paso(`${n.waba}/subscribed_apps`);
   out.plantillas = await paso(`${n.waba}/message_templates`, { fields: "name,status", limit: 3 });
   if (out.phoneId) out.telefono = await paso(out.phoneId, { fields: "display_phone_number,verified_name,status,platform_type,code_verification_status,quality_rating" });
+  // is_on_biz_app = true → el número está también en la app del móvil (coexistencia)
+  if (out.phoneId) out.coexistencia = await paso(out.phoneId, { fields: "is_on_biz_app,platform_type" });
   out.yo = await paso("me", { fields: "id,name" });
   // Qué campos manda Meta al webhook de la app (sin «messages» no llega nada)
   if (process.env.META_APP_SECRET) {
@@ -381,7 +383,7 @@ async function pruebaDirecta(clave, tel, texto) {
   } catch (e) {
     const x = e.response?.data?.error || { message: e.message };
     anotar("prueba-directa", { numero: clave, destino: `…${to.slice(-4)}`, ok: false, error: { code: x.code, subcode: x.error_subcode, message: x.message } });
-    return { ok: false, error: { codigo: x.code, subcodigo: x.error_subcode, mensaje: x.message, mensajeUsuario: x.error_user_msg, fbtrace: x.fbtrace_id } };
+    return { ok: false, error: { codigo: x.code, subcodigo: x.error_subcode, mensaje: x.message, mensajeUsuario: x.error_user_msg, detalles: x.error_data?.details, fbtrace: x.fbtrace_id } };
   }
 }
 

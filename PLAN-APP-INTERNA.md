@@ -217,7 +217,7 @@ Objetivo: **todos** los números fuera de Woztell para poder darse de baja.
   - la app API Iberica: es de Ibérica Security & Service y está publicada;
   - «Marta API»: tiene control total sobre la cuenta;
   - la pausa de Marta en el chat.
-- Lo que queda: Sanuker (Woztell) es socio con control total de esa cuenta y la paga con su línea de crédito. Mientras sea así, Meta solo deja enviar a la app de Woztell.
+- Lo que queda: Sanuker (Woztell) es socio con control total de esa cuenta y la paga con su línea de crédito. Es una sospecha, no está demostrado (ver la prueba con Isabel).
 - El 661 sigue por Woztell (`MENSAJERIA_661` quitada).
 - Siguiente paso: un día pactado con Woztell, ellos quitan su línea de crédito (y su papel de socio, si hace falta), Ibérica pone su tarjeta en EUR y probamos `/admin/api/mensajeria/prueba-directa/661`. Si falla, Woztell vuelve a poner su línea y no se pierde nada.
 - Lo más probable es que los números del equipo estén igual, así que conviene hacer el cambio de todos el mismo día.
@@ -235,3 +235,13 @@ La línea de crédito de Sanuker es la causa más probable del bloqueo, pero no 
 3. Solo si sigue el error 10: quitar a Sanuker como socio de esa cuenta. Probar. A partir de aquí la vuelta atrás depende de poder reconectar en Woztell.
 4. Si envía: `MENSAJERIA_661=meta` y prueba real.
 5. No borrar el canal en Woztell hasta llevar unos días bien: su ID (`69fda40ba6876fcf26d5407f`) está escrito en el código y al reconectar podría cambiar.
+
+### Prueba con el número de Isabel (23-12-2026)
+
+- El 664 65 82 54 (WABA 542790878908274) da el mismo error que el 661: código 10, subcódigo 2593181. No es un fallo de configuración del 661.
+- Sospechosos, sin poder separarlos todavía: la coexistencia, Sanuker como socio y pagador, o la propia app API Iberica (no nos consta que haya enviado nunca desde ningún número).
+- Para separarlos sin tocar nada:
+  - `/admin/api/mensajeria/diagnostico/661` y `/isabel`: el campo `coexistencia` (`is_on_biz_app`) dice si el número está también en la app del móvil. Para el 661 hay versiones contradictorias.
+  - Preguntar a Karmabox si envían con API Iberica, y desde qué número. Si envían, la app funciona.
+- No se tocan pagos ni socios hasta que conteste Woztell. El 661 e Isabel siguen por Woztell.
+- La bandeja no depende de esto: puede funcionar sobre Woztell y cambiar de proveedor después, número a número.
