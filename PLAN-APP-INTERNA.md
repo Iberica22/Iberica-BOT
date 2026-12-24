@@ -264,3 +264,10 @@ La línea de crédito de Sanuker es la causa más probable del bloqueo, pero no 
 - Alternativa: enviar desde el número de Isabel con APIIBERICA (`/admin/api/mensajeria/prueba-directa/isabel?tel=…&app=karmabox`, clave en `META_TOKEN_PRUEBA`). Si sale, falla la app de Marta; si da el mismo error, es el número o Woztell.
 - **Resultado (23-12-2026): el texto de prueba desde el 672 con API Iberica le llegó a Noemí.** El primer intento dio error 100 sin explicación; el segundo salió. La app y la clave de Marta pueden enviar por Meta. El error 10 del 661 y de Isabel viene entonces de cómo están conectadas esas cuentas (Sanuker o coexistencia, sin separar). APIIBERICA y `META_TOKEN_PRUEBA` ya no hacen falta.
 - Siguiente: comparar `estadoNumero.health_status` en `prueba-directa/661` y `/isabel` con el del 672. El candidato a primer número propio es el 674 09 66 10 (sin Sanuker pagando), después de comprobar su estado actual y si hay campañas en marcha.
+
+### Alta de los números: lo que se sabe (24-12-2026)
+
+- El 674 09 66 10 (sin conexión, 0 socios, sin método de pago) y el 661 **también llevan la etiqueta de la app WhatsApp Business**. Se corrige lo dicho antes: no consta que sean «solo API».
+- El alta «móvil + API» solo la hacen Tech Providers o Solution Partners. API Iberica tiene ese trámite empezado: negocio verificado, falta la revisión de la app (política de privacidad, explicación y vídeos). La documentación no dice si sirve para números propios.
+- Vía sin ese trámite para los números que atiende solo Marta (674 y 661): dejar de usarlos en la app del móvil y registrarlos solo en la API. Hace falta recibir el SMS y se pierden los chats de ese móvil. **Sin probar.** Empezar por el 674, si nadie lo usa.
+- `registrar`, `pedirCodigo` y `verificarCodigo` se niegan si Meta no confirma que el número está fuera de la app del móvil.

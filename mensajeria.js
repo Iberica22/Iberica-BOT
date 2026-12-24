@@ -241,12 +241,20 @@ async function descargarMedia(mediaId) {
 // Registrarlos o verificarlos como si fueran solo de API podría echar a la
 // persona de su WhatsApp, así que aquí no se permite.
 const SOLO_API = ["674", "661"];
-function exigirSoloApi(clave) {
+async function exigirSoloApi(clave) {
   if (!SOLO_API.includes(clave)) throw new Error(`el número ${clave} se usa en la app del móvil: no se registra ni se verifica desde aquí`);
+  // El 674 y el 661 salen en WhatsApp Manager como números de la app del móvil.
+  // Registrarlos así puede dejar ese móvil sin WhatsApp: se pregunta antes a
+  // Meta y, si dice que sí o no contesta claro, no se sigue.
+  const n = NUMEROS.find((x) => x.clave === clave), phoneId = process.env[n.varPhoneId];
+  if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n.varPhoneId} o META_TOKEN`);
+  const r = await axiosRef.get(urlGraph(phoneId), { params: { fields: "is_on_biz_app" }, headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 15000 })
+    .catch((e) => { throw new Error(`no se ha podido comprobar si el ${clave} está en la app del móvil: ${e.response?.data?.error?.message || e.message}`); });
+  if (r.data?.is_on_biz_app !== false) throw new Error(`Meta no confirma que el ${clave} esté fuera de la app del móvil: no se registra (is_on_biz_app: ${r.data?.is_on_biz_app})`);
 }
 
 async function registrarNumero(clave) {
-  exigirSoloApi(clave);
+  await exigirSoloApi(clave);
   const n = NUMEROS.find((x) => x.clave === clave);
   if (!n) throw new Error(`número ${clave} desconocido`);
   const phoneId = process.env[n.varPhoneId];
@@ -261,7 +269,7 @@ async function registrarNumero(clave) {
 // número). Hace falta cuando Meta dice code_verification_status NOT_VERIFIED,
 // antes de registrar el número.
 async function pedirCodigo(clave, metodo = "SMS") {
-  exigirSoloApi(clave);
+  await exigirSoloApi(clave);
   const n = NUMEROS.find((x) => x.clave === clave);
   const phoneId = n && process.env[n.varPhoneId];
   if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n ? n.varPhoneId : "número"} o META_TOKEN`);
@@ -271,7 +279,7 @@ async function pedirCodigo(clave, metodo = "SMS") {
   return res.data;
 }
 async function verificarCodigo(clave, codigo) {
-  exigirSoloApi(clave);
+  await exigirSoloApi(clave);
   const n = NUMEROS.find((x) => x.clave === clave);
   const phoneId = n && process.env[n.varPhoneId];
   if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n ? n.varPhoneId : "número"} o META_TOKEN`);
