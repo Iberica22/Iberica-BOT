@@ -4811,6 +4811,11 @@ app.get("/admin/api/mensajeria/diagnostico/:clave", authAdmin, async (req, res) 
   try { res.json(await mensajeria.diagnostico(req.params.clave)); }
   catch (e) { res.status(400).json({ ok: false, error: e.message }); }
 });
+// Estado previo al alta; lo usa la página /app/alta-674
+app.get("/admin/api/mensajeria/alta/:clave", authAdmin, async (req, res) => {
+  try { res.json(await mensajeria.estadoAlta(req.params.clave)); }
+  catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
 app.post("/admin/api/mensajeria/registrar/:clave", authAdmin, async (req, res) => {
   try { res.json({ ok: true, respuesta: await mensajeria.registrarNumero(req.params.clave) }); }
   catch (e) { res.status(400).json({ ok: false, error: e.response?.data?.error || e.message }); }

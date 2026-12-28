@@ -271,3 +271,4 @@ La línea de crédito de Sanuker es la causa más probable del bloqueo, pero no 
 - El alta «móvil + API» solo la hacen Tech Providers o Solution Partners. API Iberica tiene ese trámite empezado: negocio verificado, falta la revisión de la app (política de privacidad, explicación y vídeos). La documentación no dice si sirve para números propios.
 - Vía sin ese trámite para los números que atiende solo Marta (674 y 661): dejar de usarlos en la app del móvil y registrarlos solo en la API. Hace falta recibir el SMS y se pierden los chats de ese móvil. **Sin probar.** Empezar por el 674, si nadie lo usa.
 - `registrar`, `pedirCodigo` y `verificarCodigo` se niegan si Meta no confirma que el número está fuera de la app del móvil.
+- Página para el alta del 674, paso a paso: `/app/alta-674` (clave del panel). Los botones no se activan mientras Meta no confirme que el número está fuera de la app del móvil. Noemí tiene la SIM y nadie usa ese WhatsApp (28-12-2026).

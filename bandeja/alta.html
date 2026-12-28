@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Alta del 674 en Meta · Ibérica</title>
+<link rel="stylesheet" href="/app/app.css">
+</head>
+<body>
+<main class="equipo">
+  <h1>Alta del 674 09 66 10 en Meta</h1>
+  <p>Haz los pasos en orden. Si alguno falla, para y copia el resultado: no lo repitas muchas veces, porque Meta bloquea los intentos.</p>
+  <section class="acc"><div><b>1. Cómo está el número</b><div id="estado" class="lineas" role="status">Mirando…</div></div><button type="button" class="secundario" id="mirar">Volver a mirar</button></section>
+  <section class="acc"><div><b>2. Pedir el código</b><div class="tenue">Llega a la SIM del 674. Si el estado dice «verificado», sáltate los pasos 2 y 3.</div></div><button type="button" class="secundario paso" id="sms">Por SMS</button><button type="button" class="secundario paso" id="voz">Por llamada</button></section>
+  <section class="acc"><div><label class="etiqueta"><b>3. Escribir el código</b><input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label></div><button type="button" class="secundario paso" id="verificar">Comprobar</button></section>
+  <section class="acc"><div><b>4. Dar de alta en la API</b><div class="tenue">Usa el PIN guardado en Railway.</div></div><button type="button" class="principal paso" id="registrar">Dar de alta</button></section>
+  <section class="acc"><div><b>5. Que los mensajes le lleguen a Marta</b><div class="tenue">Solo para la cuenta del 674.</div></div><button type="button" class="secundario paso" id="suscribir">Conectar</button></section>
+  <section class="acc"><div><label class="etiqueta"><b>6. Prueba</b> Tu móvil personal. Antes, escribe «hola» al 674 desde él. <input id="tel" inputmode="tel" maxlength="15"></label></div><button type="button" class="secundario paso" id="probar">Enviar prueba</button></section>
+  <h2>Resultado</h2>
+  <pre id="resultado" class="previa resultado" role="status">Todavía nada.</pre>
+</main>
+<script src="/app/alta.js"></script>
+</body>
+</html>

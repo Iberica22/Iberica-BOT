@@ -47,7 +47,8 @@ module.exports = function crearBandeja(app, d) {
   app.use("/app", cabeceras);
   app.get("/app", (_req, res) => res.sendFile(archivo("index.html")));
   app.get("/app/equipo", d.authAdmin, (_req, res) => res.sendFile(archivo("equipo.html")));
-  for (const f of ["app.js", "app.css", "equipo.js"]) app.get(`/app/${f}`, (_req, res) => res.sendFile(archivo(f)));
+  app.get("/app/alta-674", d.authAdmin, (_req, res) => res.sendFile(archivo("alta.html")));
+  for (const f of ["app.js", "app.css", "equipo.js", "alta.js"]) app.get(`/app/${f}`, (_req, res) => res.sendFile(archivo(f)));
 
   // Las acciones llevan esta cabecera: otra web no puede ponerla en su nombre
   const propia = (req, res, next) => (req.get("x-bandeja") === "1" ? next() : res.status(403).json({ error: "Petición no válida" }));

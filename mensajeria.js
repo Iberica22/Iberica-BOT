@@ -314,6 +314,19 @@ async function infoNumero(clave) {
   return res.data;
 }
 
+// Todo lo que hay que saber antes de dar de alta un número. No enseña claves.
+async function estadoAlta(clave) {
+  const n = NUMEROS.find((x) => x.clave === clave);
+  if (!n) throw new Error(`número ${clave} desconocido`);
+  const faltan = [n.varPhoneId, `META_PIN_${clave}`, "META_TOKEN", "META_APP_SECRET", "META_VERIFY_TOKEN"].filter((v) => !process.env[v]);
+  const out = { numero: n.nombre, faltan, proveedor: esMeta(n.canal) ? "meta" : "woztell" };
+  if (!process.env[n.varPhoneId] || !process.env.META_TOKEN) return out;
+  const mirar = (fields) => axiosRef.get(urlGraph(process.env[n.varPhoneId]), { params: { fields }, headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 15000 }).then((r) => r.data);
+  const fallo = (e) => ({ error: e.response?.data?.error?.message || e.message });
+  const [info, movil] = await Promise.all([infoNumero(clave).catch(fallo), mirar("is_on_biz_app").catch(fallo)]);
+  return { ...out, meta: info, enMovil: typeof movil.is_on_biz_app === "boolean" ? movil.is_on_biz_app : null, errorMovil: movil.error };
+}
+
 // Diagnóstico de permisos: qué ve el token sobre la cuenta de un número y en
 // qué llamada exacta falla. Nunca devuelve el token ni el secreto.
 async function diagnostico(clave) {
@@ -441,7 +454,7 @@ let axiosRef = null;
 module.exports = function crearMensajeria({ axios }) {
   axiosRef = axios;
   return { NUMEROS, esMeta, estado, enviarRespuestas, enviarTexto, enviarPlantilla,
-    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero, diagnostico, registro, anotar, pruebaDirecta, plantillasDe };
+    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero, diagnostico, registro, anotar, pruebaDirecta, plantillasDe, estadoAlta };
 };
 // Para las pruebas
 module.exports._internos = { aMensajeMeta, mensajeAEvento, eventosDesdeMeta, firmaValida, verificarSuscripcion, esMeta, numeroPorCanal };

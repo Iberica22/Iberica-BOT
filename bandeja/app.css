@@ -98,3 +98,4 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;flex:non
   input:not([type=checkbox]),select,textarea,.asignar select{font-size:16px}
 }
 .lineas{display:flex;flex-direction:column;gap:12px}
+.resultado{margin:0;max-height:320px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border:1px solid #E3E5E3}
