@@ -28,8 +28,13 @@ Montserrat en todo (ExtraBold para titulares, SemiBold para el resto).
 ## Mascota
 Llavín: ver `GUIA-MASCOTA-LLAVIN.md`.
 
+## Precios
+Se enseñan (curso «Vender o desaparecer», decisión de Noemi del 16/12/2026): el precio
+comunica y relaja la venta. Siempre reales y actualizados; si depende del caso, «desde X €».
+Nada de precios tachados inventados ni «vale X, hoy Y».
+
 ## Lo que nunca va
-Precios o plazos de llegada en el contenido; cómo abrir una cerradura; «imposible de
+Plazos de llegada en el contenido; cómo abrir una cerradura; «imposible de
 abrir»; teléfonos en publicaciones de Google; promesas que no sean verdad.
 
 ## Lecciones aprendidas

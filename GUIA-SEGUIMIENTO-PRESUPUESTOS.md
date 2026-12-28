@@ -6,6 +6,9 @@ los WhatsApp del plan y responde a lo que conteste el cliente. Cada día
 laborable a las 10:00, María recibe una **agenda** con las llamadas, los
 emails y los cierres R6 del día. Vive dentro del mismo bot de Railway.
 
+Ver también `VENDER-O-DESAPARECER.md` (sección Seguimiento): seguir no es
+perseguir, dejar el siguiente paso en manos del cliente y dar dos opciones concretas.
+
 ## Técnicas comerciales que aplica
 
 | Referente | Técnica | Cómo la aplica Marta |
