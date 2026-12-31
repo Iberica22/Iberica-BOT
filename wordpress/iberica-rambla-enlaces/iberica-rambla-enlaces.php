@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Ibérica · Enlaces de pago La Rambla
  * Description: Página privada para que La Rambla genere enlaces de tarjeta o Bizum con la pasarela existente. Módulo independiente: se puede desactivar sin afectar a los cobros habituales.
- * Version: 0.5.3
+ * Version: 0.5.4
  * Requires PHP: 7.4
  */
 namespace Iberica\RamblaPago;
@@ -213,6 +213,9 @@ add_action('template_redirect', static function () {
     // WordPress y Wordfence se aplican igual, porque se entra con wp_signon().
     if (!is_user_logged_in()) {
         status_header(200);
+        // Una sesión vieja guardada en el móvil (caducada o cerrada) no deja entrar
+        // y descuadra el código del formulario: se borra antes de enseñar el acceso.
+        if (!empty($_COOKIE[LOGGED_IN_COOKIE]) || !empty($_COOKIE[SECURE_AUTH_COOKIE]) || !empty($_COOKIE[AUTH_COOKIE])) { wp_clear_auth_cookie(); }
         if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['iberica_rambla_acceso'])) {
             $r = login_attempt(wp_unslash((string) ($_POST['log'] ?? '')), (string) wp_unslash($_POST['pwd'] ?? ''), (string) ($_POST['_wpnonce'] ?? ''));
             if ($r === '') { wp_safe_redirect(portal_url()); exit; }
@@ -221,7 +224,7 @@ add_action('template_redirect', static function () {
         show_login(); exit;
     }
     if (isset($_GET['salir'])) {
-        if (wp_verify_nonce((string) $_GET['salir'], 'iberica_rambla_salir')) { wp_logout(); }
+        wp_logout(); // cerrar sesión siempre, aunque la página lleve horas abierta
         wp_safe_redirect(portal_url()); exit;
     }
     if (!current_user_can(CAP) && !current_user_can('manage_options')) { wp_die('No tienes acceso a esta página.', '', ['response' => 403]); }
@@ -231,7 +234,10 @@ add_action('template_redirect', static function () {
 
 /** Entrada al portal. Devuelve '' si ha entrado o el motivo si no. */
 function login_attempt(string $login, string $password, string $nonce): string {
-    if (!wp_verify_nonce($nonce, 'iberica_rambla_acceso')) { return 'La página ha caducado. Vuelve a escribir el usuario y la contraseña.'; }
+    // No se exige el código del formulario: si la página llevaba horas abierta
+    // daba «La página ha caducado» y no dejaba entrar. Entrar sigue pasando por
+    // wp_signon() (contraseña, Wordfence y bloqueo por intentos).
+    unset($nonce);
     if (trim($login) === '' || $password === '') { return 'Escribe el usuario y la contraseña.'; }
     $user = wp_signon(['user_login' => trim($login), 'user_password' => $password, 'remember' => true], is_ssl());
     if (is_wp_error($user)) { return 'Usuario o contraseña incorrectos.'; }
@@ -265,12 +271,16 @@ function logout_url(): string { return add_query_arg('salir', wp_create_nonce('i
 function guard(string $nonce): array {
     if (!current_user_can(CAP) && !current_user_can('manage_options')) { wp_die('No tienes acceso a esta función.', '', ['response' => 403]); }
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { wp_die('Método no permitido.', '', ['response' => 405]); }
-    check_admin_referer($nonce);
     $data = wp_unslash($_POST);
-    return [
-        'raw' => ['reference' => (string) ($data['reference'] ?? ''), 'amount' => (string) ($data['amount'] ?? ''), 'method' => (string) ($data['method'] ?? ''), 'phone' => (string) ($data['phone'] ?? ''), 'submission' => (string) ($data['submission'] ?? '')],
-        'data' => $data,
-    ];
+    $raw = ['reference' => (string) ($data['reference'] ?? ''), 'amount' => (string) ($data['amount'] ?? ''), 'method' => (string) ($data['method'] ?? ''), 'phone' => (string) ($data['phone'] ?? ''), 'submission' => (string) ($data['submission'] ?? '')];
+    // Si el formulario llevaba mucho rato abierto, en vez del «El enlace que has
+    // seguido ha caducado» de WordPress se vuelve al formulario con los datos puestos.
+    // No se genera ni se anula nada sin un código válido.
+    if (!wp_verify_nonce((string) ($data['_wpnonce'] ?? ''), $nonce)) {
+        status_header(200);
+        show_form('La página llevaba mucho rato abierta. Revisa los datos y vuelve a pulsar <b>Revisar</b>.', $raw); exit;
+    }
+    return ['raw' => $raw, 'data' => $data];
 }
 
 function validate(array $raw): ?array {
