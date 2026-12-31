@@ -217,7 +217,7 @@ Objetivo: **todos** los números fuera de Woztell para poder darse de baja.
   - la app API Iberica: es de Ibérica Security & Service y está publicada;
   - «Marta API»: tiene control total sobre la cuenta;
   - la pausa de Marta en el chat.
-- Lo que queda: Sanuker (Woztell) es socio con control total de esa cuenta y la paga con su línea de crédito. Mientras sea así, Meta solo deja enviar a la app de Woztell.
+- Lo que queda: Sanuker (Woztell) es socio con control total de esa cuenta y la paga con su línea de crédito. Es una sospecha, no está demostrado (ver la prueba con Isabel).
 - El 661 sigue por Woztell (`MENSAJERIA_661` quitada).
 - Siguiente paso: un día pactado con Woztell, ellos quitan su línea de crédito (y su papel de socio, si hace falta), Ibérica pone su tarjeta en EUR y probamos `/admin/api/mensajeria/prueba-directa/661`. Si falla, Woztell vuelve a poner su línea y no se pierde nada.
 - Lo más probable es que los números del equipo estén igual, así que conviene hacer el cambio de todos el mismo día.
@@ -225,3 +225,50 @@ Objetivo: **todos** los números fuera de Woztell para poder darse de baja.
   - `/admin/api/mensajeria/diagnostico/:clave`
   - `/admin/api/mensajeria/registro`
   - `/admin/api/mensajeria/prueba-directa/:clave?tel=`
+
+### Orden del cambio del 661 (23-12-2026, pendiente de fecha)
+
+La línea de crédito de Sanuker es la causa más probable del bloqueo, pero no está demostrada. Se va de menos a más drástico, probando con `prueba-directa/661` tras cada paso:
+
+1. Mirar sin tocar: si Woztell deja reconectar el número y con qué ID de canal, y si Meta deja poner tarjeta propia.
+2. Noemí pone la tarjeta de Ibérica en la cuenta del 661. Probar.
+3. Solo si sigue el error 10: quitar a Sanuker como socio de esa cuenta. Probar. A partir de aquí la vuelta atrás depende de poder reconectar en Woztell.
+4. Si envía: `MENSAJERIA_661=meta` y prueba real.
+5. No borrar el canal en Woztell hasta llevar unos días bien: su ID (`69fda40ba6876fcf26d5407f`) está escrito en el código y al reconectar podría cambiar.
+
+### Prueba con el número de Isabel (23-12-2026)
+
+- El 664 65 82 54 (WABA 542790878908274) da el mismo error que el 661: código 10, subcódigo 2593181. No es un fallo de configuración del 661.
+- Sospechosos, sin poder separarlos todavía: la coexistencia, Sanuker como socio y pagador, o la propia app API Iberica (no nos consta que haya enviado nunca desde ningún número).
+- Para separarlos sin tocar nada:
+  - `/admin/api/mensajeria/diagnostico/661` y `/isabel`: el campo `coexistencia` (`is_on_biz_app`) dice si el número está también en la app del móvil. Para el 661 hay versiones contradictorias.
+  - Preguntar a Karmabox si envían con API Iberica, y desde qué número. Si envían, la app funciona.
+- No se tocan pagos ni socios hasta que conteste Woztell. El 661 e Isabel siguen por Woztell.
+- La bandeja no depende de esto: puede funcionar sobre Woztell y cambiar de proveedor después, número a número.
+
+## La bandeja (23-12-2026, primera versión)
+
+- **Dónde:** `/app`. Los accesos se crean en `/app/equipo` (usuario `admin` y la clave del panel de Marta).
+- **Código:** `bandeja.js` (servidor), `bandeja/` (pantallas), `db.js` (tablas `sesiones` e `invitaciones`).
+- **Proveedor:** todo sale por `mensajeria.js`, así que hoy funciona por Woztell y al pasar un número a Meta no cambia nada en la pantalla.
+- **Hace:** lista con filtros, chat en directo, responder, nota interna, plantillas, asignar, pausar o devolver a Marta, ficha de Zoho, cualificación y guardarla como nota en un parte.
+- **Lo escrito desde el móvil** se recupera del historial de Woztell al abrir el chat (últimos 30 días) y cuando llega el aviso de envío.
+- **Devolver a Marta:** no manda nada al cliente. Lo que el equipo escribió antes de devolverlo ya no la vuelve a pausar.
+- **Falta:** crear un parte desde la bandeja (`crearParteZoho` lo marca todo como Urgencia), mandar fotos y archivos, afinar los criterios de caliente/templado/frío con datos reales, Reparto de partes, Turnos, y Presupuestos y campañas.
+
+## Karmabox usa otra app (23-12-2026)
+
+- Envían y reciben (dicho por ellos) con **APIIBERICA** (1272169314299066), también de Ibérica Security & Service. Número: identificador 1032615513264372 = **672 69 21 71**, WABA 1732504244379149, de Ibérica: sin socios (sin Sanuker), sin método de pago, sin coexistencia y con 0 mensajes entre el 25-11 y el 22-12.
+- El webhook general de API Iberica es suyo y dicen que está en uso pero se puede quitar. **No se quita** mientras no confirmen que no pierden nada.
+- **Prueba preferida**: enviar desde el 672 con la app de Marta (`/admin/api/mensajeria/prueba-directa/672?tel=…`). Solo hace falta dar a «Marta API» acceso a esa cuenta. Si sale, la app y la clave de Marta están bien.
+- Alternativa: enviar desde el número de Isabel con APIIBERICA (`/admin/api/mensajeria/prueba-directa/isabel?tel=…&app=karmabox`, clave en `META_TOKEN_PRUEBA`). Si sale, falla la app de Marta; si da el mismo error, es el número o Woztell.
+- **Resultado (23-12-2026): el texto de prueba desde el 672 con API Iberica le llegó a Noemí.** El primer intento dio error 100 sin explicación; el segundo salió. La app y la clave de Marta pueden enviar por Meta. El error 10 del 661 y de Isabel viene entonces de cómo están conectadas esas cuentas (Sanuker o coexistencia, sin separar). APIIBERICA y `META_TOKEN_PRUEBA` ya no hacen falta.
+- Siguiente: comparar `estadoNumero.health_status` en `prueba-directa/661` y `/isabel` con el del 672. El candidato a primer número propio es el 674 09 66 10 (sin Sanuker pagando), después de comprobar su estado actual y si hay campañas en marcha.
+
+### Alta de los números: lo que se sabe (24-12-2026)
+
+- El 674 09 66 10 (sin conexión, 0 socios, sin método de pago) y el 661 **también llevan la etiqueta de la app WhatsApp Business**. Se corrige lo dicho antes: no consta que sean «solo API».
+- El alta «móvil + API» solo la hacen Tech Providers o Solution Partners. API Iberica tiene ese trámite empezado: negocio verificado, falta la revisión de la app (política de privacidad, explicación y vídeos). La documentación no dice si sirve para números propios.
+- Vía sin ese trámite para los números que atiende solo Marta (674 y 661): dejar de usarlos en la app del móvil y registrarlos solo en la API. Hace falta recibir el SMS y se pierden los chats de ese móvil. **Sin probar.** Empezar por el 674, si nadie lo usa.
+- `registrar`, `pedirCodigo` y `verificarCodigo` se niegan si Meta no confirma que el número está fuera de la app del móvil.
+- Página para el alta del 674, paso a paso: `/app/alta-674` (clave del panel). Los botones no se activan mientras Meta no confirme que el número está fuera de la app del móvil. Noemí tiene la SIM y nadie usa ese WhatsApp (28-12-2026).

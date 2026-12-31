@@ -223,6 +223,10 @@ Para comprobar el [NOCOM] hace falta la misma clave en los dos sitios:
 
 ## Reactivación a los 3 meses del parte (antes en Zoho Flow)
 
+> **APAGADA desde el 31/12/2026** (mensaje y recordatorio): 406 envíos, 13 %
+> de respuesta y 1 trabajo. Marta sigue atendiendo a quien conteste a uno ya
+> enviado. Para encenderla otra vez: `REACT3M=on` en Railway.
+
 - **A quién:** particulares (origen Teléfono, Tienda o Recomendación; sin
   compañías ni Mapfre) con móvil, cuando su parte pasa a **Cerrado –
   Acabado / Solucionado**.
@@ -260,7 +264,7 @@ Para comprobar el [NOCOM] hace falta la misma clave en los dos sitios:
 
 Enlaces: `/admin/api/reactivacion-3m` (pendientes y enviados),
 `/admin/api/reactivacion-3m/lanzar` (lanzarlo a mano, envía de verdad).
-`REACT3M=off` lo apaga.
+Está apagada; `REACT3M=on` la enciende.
 
 ## Variables de Railway (solo si una plantilla se llama distinto)
 

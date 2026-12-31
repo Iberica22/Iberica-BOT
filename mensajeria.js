@@ -237,7 +237,24 @@ async function descargarMedia(mediaId) {
 
 // Conecta (o vuelve a conectar) un número a la Cloud API. Hace falta el PIN
 // de 6 cifras de la verificación en dos pasos (variable META_PIN_<clave>).
+// Los números del equipo viven a la vez en la app del móvil (coexistencia).
+// Registrarlos o verificarlos como si fueran solo de API podría echar a la
+// persona de su WhatsApp, así que aquí no se permite.
+const SOLO_API = ["674", "661"];
+async function exigirSoloApi(clave) {
+  if (!SOLO_API.includes(clave)) throw new Error(`el número ${clave} se usa en la app del móvil: no se registra ni se verifica desde aquí`);
+  // El 674 y el 661 salen en WhatsApp Manager como números de la app del móvil.
+  // Registrarlos así puede dejar ese móvil sin WhatsApp: se pregunta antes a
+  // Meta y, si dice que sí o no contesta claro, no se sigue.
+  const n = NUMEROS.find((x) => x.clave === clave), phoneId = process.env[n.varPhoneId];
+  if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n.varPhoneId} o META_TOKEN`);
+  const r = await axiosRef.get(urlGraph(phoneId), { params: { fields: "is_on_biz_app" }, headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 15000 })
+    .catch((e) => { throw new Error(`no se ha podido comprobar si el ${clave} está en la app del móvil: ${e.response?.data?.error?.message || e.message}`); });
+  if (r.data?.is_on_biz_app !== false) throw new Error(`Meta no confirma que el ${clave} esté fuera de la app del móvil: no se registra (is_on_biz_app: ${r.data?.is_on_biz_app})`);
+}
+
 async function registrarNumero(clave) {
+  await exigirSoloApi(clave);
   const n = NUMEROS.find((x) => x.clave === clave);
   if (!n) throw new Error(`número ${clave} desconocido`);
   const phoneId = process.env[n.varPhoneId];
@@ -252,6 +269,7 @@ async function registrarNumero(clave) {
 // número). Hace falta cuando Meta dice code_verification_status NOT_VERIFIED,
 // antes de registrar el número.
 async function pedirCodigo(clave, metodo = "SMS") {
+  await exigirSoloApi(clave);
   const n = NUMEROS.find((x) => x.clave === clave);
   const phoneId = n && process.env[n.varPhoneId];
   if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n ? n.varPhoneId : "número"} o META_TOKEN`);
@@ -261,6 +279,7 @@ async function pedirCodigo(clave, metodo = "SMS") {
   return res.data;
 }
 async function verificarCodigo(clave, codigo) {
+  await exigirSoloApi(clave);
   const n = NUMEROS.find((x) => x.clave === clave);
   const phoneId = n && process.env[n.varPhoneId];
   if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n ? n.varPhoneId : "número"} o META_TOKEN`);
@@ -293,6 +312,19 @@ async function infoNumero(clave) {
     params: { fields: "display_phone_number,verified_name,status,quality_rating,code_verification_status,name_status,platform_type,throughput" },
     headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 15000 });
   return res.data;
+}
+
+// Todo lo que hay que saber antes de dar de alta un número. No enseña claves.
+async function estadoAlta(clave) {
+  const n = NUMEROS.find((x) => x.clave === clave);
+  if (!n) throw new Error(`número ${clave} desconocido`);
+  const faltan = [n.varPhoneId, `META_PIN_${clave}`, "META_TOKEN", "META_APP_SECRET", "META_VERIFY_TOKEN"].filter((v) => !process.env[v]);
+  const out = { numero: n.nombre, faltan, proveedor: esMeta(n.canal) ? "meta" : "woztell" };
+  if (!process.env[n.varPhoneId] || !process.env.META_TOKEN) return out;
+  const mirar = (fields) => axiosRef.get(urlGraph(process.env[n.varPhoneId]), { params: { fields }, headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 15000 }).then((r) => r.data);
+  const fallo = (e) => ({ error: e.response?.data?.error?.message || e.message });
+  const [info, movil] = await Promise.all([infoNumero(clave).catch(fallo), mirar("is_on_biz_app").catch(fallo)]);
+  return { ...out, meta: info, enMovil: typeof movil.is_on_biz_app === "boolean" ? movil.is_on_biz_app : null, errorMovil: movil.error };
 }
 
 // Diagnóstico de permisos: qué ve el token sobre la cuenta de un número y en
@@ -333,6 +365,8 @@ async function diagnostico(clave) {
   out.appsSuscritas = await paso(`${n.waba}/subscribed_apps`);
   out.plantillas = await paso(`${n.waba}/message_templates`, { fields: "name,status", limit: 3 });
   if (out.phoneId) out.telefono = await paso(out.phoneId, { fields: "display_phone_number,verified_name,status,platform_type,code_verification_status,quality_rating" });
+  // is_on_biz_app = true → el número está también en la app del móvil (coexistencia)
+  if (out.phoneId) out.coexistencia = await paso(out.phoneId, { fields: "is_on_biz_app,platform_type" });
   out.yo = await paso("me", { fields: "id,name" });
   // Qué campos manda Meta al webhook de la app (sin «messages» no llega nada)
   if (process.env.META_APP_SECRET) {
@@ -356,29 +390,71 @@ async function diagnostico(clave) {
 
 // Envío de prueba por Meta aunque el número siga en Woztell (no cambia el
 // interruptor): sirve para comprobar si Meta deja enviar sin tocar a los clientes.
-async function pruebaDirecta(clave, tel, texto) {
-  const n = NUMEROS.find((x) => x.clave === clave);
-  const phoneId = n && process.env[n.varPhoneId];
-  if (!phoneId || !process.env.META_TOKEN) throw new Error(`falta ${n ? n.varPhoneId : "número"} o META_TOKEN`);
+// El 672 69 21 71 es de Karmabox: solo está aquí para el envío de prueba. No va
+// en NUMEROS a propósito, para que Marta nunca lo atienda ni escriba desde él.
+const PHONE_ID_672 = "1032615513264372";
+async function pruebaDirecta(clave, tel, texto, otraApp = false) {
+  const n = clave === "672" ? { clave } : NUMEROS.find((x) => x.clave === clave);
+  const phoneId = clave === "672" ? PHONE_ID_672 : n && process.env[n.varPhoneId];
+  // otraApp: el mismo envío con la clave de otra app de Meta (META_TOKEN_PRUEBA),
+  // para saber si el fallo es de la app o del número. No se usa para nada más.
+  const varToken = otraApp ? "META_TOKEN_PRUEBA" : "META_TOKEN", token = process.env[varToken];
+  if (!phoneId || !token) throw new Error(`falta ${!n ? "número" : !phoneId ? n.varPhoneId : varToken}`);
+  const h = { headers: { Authorization: `Bearer ${token}` }, timeout: 20000 };
+  const app = await axiosRef.get(urlGraph("app"), h).then((r) => ({ id: r.data?.id, nombre: r.data?.name }))
+    .catch((e) => ({ error: e.response?.data?.error?.message || e.message }));
+  // Estado del número: si Meta no lo tiene registrado en la API, no puede enviar.
+  // Campo a campo si falla el conjunto, para no perder los que sí contesta.
+  const estadoNumero = {};
+  const campos = ["display_phone_number", "verified_name", "status", "platform_type", "is_on_biz_app", "code_verification_status", "name_status", "account_mode", "health_status"];
+  await Promise.all(campos.map((f) => axiosRef.get(urlGraph(phoneId), { ...h, params: { fields: f } })
+    .then((r) => { estadoNumero[f] = r.data?.[f] ?? null; })
+    .catch((e) => { estadoNumero[f] = `error: ${e.response?.data?.error?.message || e.message}`; })));
   let to = soloDigitos(tel); if (to.length === 9) to = `34${to}`;
+  const destino = `${to.length} cifras, …${to.slice(-4)}`;
   try {
     const r = await axiosRef.post(urlGraph(`${phoneId}/messages`),
       { messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { body: texto || "Prueba de envío por Meta" } },
-      { headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 20000 });
-    anotar("prueba-directa", { numero: clave, destino: `…${to.slice(-4)}`, ok: true });
-    return { ok: true, id: r.data?.messages?.[0]?.id };
+      h);
+    anotar("prueba-directa", { numero: clave, app: app.nombre || app.id, destino: `…${to.slice(-4)}`, ok: true });
+    return { ok: true, app, destino, estadoNumero, id: r.data?.messages?.[0]?.id };
   } catch (e) {
     const x = e.response?.data?.error || { message: e.message };
-    anotar("prueba-directa", { numero: clave, destino: `…${to.slice(-4)}`, ok: false, error: { code: x.code, subcode: x.error_subcode, message: x.message } });
-    return { ok: false, error: { codigo: x.code, subcodigo: x.error_subcode, mensaje: x.message, mensajeUsuario: x.error_user_msg, fbtrace: x.fbtrace_id } };
+    anotar("prueba-directa", { numero: clave, app: app.nombre || app.id, destino: `…${to.slice(-4)}`, ok: false, error: { code: x.code, subcode: x.error_subcode, message: x.message } });
+    return { ok: false, app, destino, estadoNumero, error: { codigo: x.code, subcodigo: x.error_subcode, mensaje: x.message, mensajeUsuario: x.error_user_msg, detalles: x.error_data?.details, fbtrace: x.fbtrace_id } };
   }
+}
+
+// Plantillas aprobadas de un número que la bandeja sabe rellenar: solo texto,
+// con huecos numerados en el cuerpo ({{1}}, {{2}}…). Las de foto, documento o
+// enlace variable se dejan fuera.
+async function plantillasDe(canal) {
+  const n = numeroPorCanal(canal);
+  if (!n || !process.env.META_TOKEN) return [];
+  const r = await axiosRef.get(urlGraph(`${n.waba}/message_templates`), {
+    params: { fields: "name,status,language,category,components", limit: 200 },
+    headers: { Authorization: `Bearer ${process.env.META_TOKEN}` }, timeout: 15000 });
+  const salida = [];
+  for (const t of r.data?.data || []) {
+    if (t.status !== "APPROVED") continue;
+    const partes = t.components || [];
+    const cuerpo = partes.find((c) => c.type === "BODY")?.text || "";
+    const resto = partes.filter((c) => c.type !== "BODY");
+    if (!cuerpo || resto.some((c) => c.type === "HEADER" && c.format !== "TEXT")) continue;
+    if (resto.some((c) => /\{\{/.test(JSON.stringify({ t: c.text, b: c.buttons?.map((b) => b.url) })))) continue;
+    if (resto.some((c) => (c.buttons || []).some((b) => !["QUICK_REPLY", "URL", "PHONE_NUMBER"].includes(b.type)))) continue;
+    const huecos = [...new Set((cuerpo.match(/\{\{[^}]*\}\}/g) || []).map((x) => x.replace(/[{}\s]/g, "")))];
+    if (huecos.some((h, i) => !huecos.includes(String(i + 1)))) continue;
+    salida.push({ nombre: t.name, idioma: t.language, categoria: t.category, cuerpo, huecos: huecos.length });
+  }
+  return salida.sort((a, b) => a.nombre.localeCompare(b.nombre));
 }
 
 let axiosRef = null;
 module.exports = function crearMensajeria({ axios }) {
   axiosRef = axios;
   return { NUMEROS, esMeta, estado, enviarRespuestas, enviarTexto, enviarPlantilla,
-    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero, diagnostico, registro, anotar, pruebaDirecta };
+    verificarSuscripcion, firmaValida, eventosDesdeMeta, descargarMedia, registrarNumero, pedirCodigo, verificarCodigo, suscribirApp, infoNumero, diagnostico, registro, anotar, pruebaDirecta, plantillasDe, estadoAlta };
 };
 // Para las pruebas
 module.exports._internos = { aMensajeMeta, mensajeAEvento, eventosDesdeMeta, firmaValida, verificarSuscripcion, esMeta, numeroPorCanal };

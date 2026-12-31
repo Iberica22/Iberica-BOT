@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Ibérica · Enlaces de pago La Rambla
  * Description: Página privada para que La Rambla genere enlaces de tarjeta o Bizum con la pasarela existente. Módulo independiente: se puede desactivar sin afectar a los cobros habituales.
- * Version: 0.3.0
+ * Version: 0.5.3
  * Requires PHP: 7.4
  */
 namespace Iberica\RamblaPago;
@@ -35,8 +35,20 @@ function amount($raw): ?string {
 }
 
 function reference($raw): ?string {
-    if (!is_string($raw) || !preg_match('/\A[A-Za-z0-9][A-Za-z0-9\/-]{0,31}\z/', trim($raw))) { return null; }
-    return strtoupper(trim($raw));
+    if (!is_string($raw)) { return null; }
+    // Los espacios se cambian por guiones: «prueba 1» → «PRUEBA-1».
+    $ref = preg_replace('/\s+/', '-', trim($raw));
+    if (!preg_match('/\A[A-Za-z0-9][A-Za-z0-9\/-]{0,31}\z/', $ref)) { return null; }
+    return strtoupper($ref);
+}
+
+/** Explica qué dato del formulario está mal (para no dejar a nadie adivinando). */
+function invalid_reason(array $raw): string {
+    if (!reference($raw['reference'])) { return 'La <b>referencia</b> solo puede llevar letras, números, guiones (-) y barras (/), hasta 32 caracteres. Ejemplo: 2412-ALM o PRUEBA1.'; }
+    if (!amount($raw['amount'])) { return 'Revisa el <b>importe</b>: solo números, con coma o punto para los céntimos. Ejemplo: 125,50.'; }
+    if (mobile($raw['phone']) === null) { return 'Revisa el <b>móvil</b>: 9 cifras (o con prefijo, como +34…). Si no lo tienes, déjalo vacío.'; }
+    if (!isset(available_methods()[$raw['method']])) { return 'Elige el <b>método de pago</b>.'; }
+    return 'El formulario ha caducado. Vuelve a rellenarlo.';
 }
 
 function mobile($raw): ?string {
@@ -111,6 +123,7 @@ function show_form(string $error = '', array $d = []): void {
       <label class="check"><input type="checkbox" name="factura_iberica" value="1" required> Confirmo que este trabajo lo factura Ibérica y que el importe es lo que le falta por pagar al cliente.</label>
       <button>Revisar</button>
     </form>
+    <p class="fine">Has entrado como <?php echo esc_html(wp_get_current_user()->display_name); ?> · <a href="<?php echo esc_url(logout_url()); ?>">Cerrar sesión</a></p>
     <?php
     page_end();
 }
@@ -140,9 +153,14 @@ function show_review(array $d): void {
 }
 
 /** Paso 3: enlace listo. */
+function whatsapp_url(string $phone, string $amount, string $link): string {
+    if ($phone === '') { return ''; }
+    return 'https://wa.me/' . $phone . '?text=' . rawurlencode("Hola, le escribimos de Ibérica Seguridad. Este es su enlace para pagar " . euros($amount) . " del servicio: " . $link);
+}
+
 function show_link(string $link, string $phone, array $d, bool $repeated): void {
     page_start();
-    $share = $phone ? 'https://wa.me/' . $phone . '?text=' . rawurlencode("Hola, le escribimos de Ibérica Seguridad. Este es su enlace para pagar " . euros($d['amount']) . " del servicio: " . $link) : '';
+    $share = whatsapp_url($phone, $d['amount'], $link);
     ?>
     <h1>Enlace preparado</h1>
     <p class="ok"><?php echo $repeated ? 'Ya existía este mismo enlace: te lo mostramos otra vez, no se ha creado otro.' : 'Enlace creado. Cópialo o abre WhatsApp para enviarlo.'; ?></p>
@@ -165,6 +183,13 @@ function show_active(string $error, int $active, array $d): void {
     <dl><dt>Referencia</dt><dd><?php echo esc_html($s['ref']); ?></dd><dt>Importe</dt><dd><?php echo esc_html(euros($s['amount'])); ?></dd>
         <dt>Método</dt><dd><?php echo esc_html($s['method']); ?></dd><dt>Estado</dt><dd><?php echo esc_html($s['status']['label']); ?></dd></dl>
     <?php if ($s['status']['code'] === 'pendiente') { ?>
+    <?php if (is_pay_link($s['url'])) { $share = whatsapp_url($d['phone'] ?? '', $s['amount'], $s['url']); ?>
+    <p class="ok">Si el importe y el método están bien, <b>reenvía este mismo enlace</b> al cliente:</p>
+    <label for="pago">Enlace de pago</label><input id="pago" readonly value="<?php echo esc_attr($s['url']); ?>" onclick="this.select()">
+    <button type="button" class="sec" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('pago').value).then(()=>{this.textContent='Copiado'})">Copiar enlace</button>
+    <?php if ($share) { ?><a class="button" rel="noopener noreferrer" target="_blank" href="<?php echo esc_url($share); ?>">Abrir WhatsApp</a><?php } ?>
+    <p class="fine">Si el importe o el método están mal, anúlalo y crea uno nuevo:</p>
+    <?php } ?>
     <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
       <input type="hidden" name="action" value="<?php echo esc_attr(ANULAR); ?>"><input type="hidden" name="link" value="<?php echo (int) $active; ?>">
       <?php hidden_fields($d); wp_nonce_field(ANULAR); ?>
@@ -183,11 +208,59 @@ add_action('template_redirect', static function () {
     if ($path !== rtrim((string) wp_parse_url(portal_url(), PHP_URL_PATH), '/')) { return; }
     nocache_headers();
     if (!defined('DONOTCACHEPAGE')) { define('DONOTCACHEPAGE', true); }
-    if (!is_user_logged_in()) { wp_safe_redirect(wp_login_url(portal_url())); exit; }
+    // La web esconde wp-login.php (WPOR Login devuelve «#» como dirección de acceso),
+    // así que el portal tiene su propio acceso. Las comprobaciones de seguridad de
+    // WordPress y Wordfence se aplican igual, porque se entra con wp_signon().
+    if (!is_user_logged_in()) {
+        status_header(200);
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['iberica_rambla_acceso'])) {
+            $r = login_attempt(wp_unslash((string) ($_POST['log'] ?? '')), (string) wp_unslash($_POST['pwd'] ?? ''), (string) ($_POST['_wpnonce'] ?? ''));
+            if ($r === '') { wp_safe_redirect(portal_url()); exit; }
+            show_login($r); exit;
+        }
+        show_login(); exit;
+    }
+    if (isset($_GET['salir'])) {
+        if (wp_verify_nonce((string) $_GET['salir'], 'iberica_rambla_salir')) { wp_logout(); }
+        wp_safe_redirect(portal_url()); exit;
+    }
     if (!current_user_can(CAP) && !current_user_can('manage_options')) { wp_die('No tienes acceso a esta página.', '', ['response' => 403]); }
     status_header(200);
     show_form(); exit;
 }, 0);
+
+/** Entrada al portal. Devuelve '' si ha entrado o el motivo si no. */
+function login_attempt(string $login, string $password, string $nonce): string {
+    if (!wp_verify_nonce($nonce, 'iberica_rambla_acceso')) { return 'La página ha caducado. Vuelve a escribir el usuario y la contraseña.'; }
+    if (trim($login) === '' || $password === '') { return 'Escribe el usuario y la contraseña.'; }
+    $user = wp_signon(['user_login' => trim($login), 'user_password' => $password, 'remember' => true], is_ssl());
+    if (is_wp_error($user)) { return 'Usuario o contraseña incorrectos.'; }
+    if (!user_can($user, CAP) && !user_can($user, 'manage_options')) {
+        wp_logout();
+        return 'Este usuario no tiene acceso a los enlaces de pago.';
+    }
+    wp_set_current_user($user->ID);
+    return '';
+}
+
+function show_login(string $error = ''): void {
+    page_start();
+    echo '<h1>Acceso</h1><p class="fine">Enlaces de pago para trabajos que factura Ibérica.</p>';
+    if ($error) { echo '<p class="notice" role="alert">' . esc_html($error) . '</p>'; }
+    ?>
+    <form method="post" action="<?php echo esc_url(portal_url()); ?>">
+      <input type="hidden" name="iberica_rambla_acceso" value="1">
+      <input type="hidden" name="_wpnonce" value="<?php echo esc_attr(wp_create_nonce('iberica_rambla_acceso')); ?>">
+      <label for="log">Usuario</label><input id="log" name="log" autocomplete="username" autocapitalize="none" required>
+      <label for="pwd">Contraseña</label><input id="pwd" name="pwd" type="password" autocomplete="current-password" required>
+      <button>Entrar</button>
+    </form>
+    <p class="fine">¿Has olvidado la contraseña? Llama a Oficina en horario de mañana.</p>
+    <?php
+    page_end();
+}
+
+function logout_url(): string { return add_query_arg('salir', wp_create_nonce('iberica_rambla_salir'), portal_url()); }
 
 function guard(string $nonce): array {
     if (!current_user_can(CAP) && !current_user_can('manage_options')) { wp_die('No tienes acceso a esta función.', '', ['response' => 403]); }
@@ -211,7 +284,7 @@ add_action('admin_post_' . ACTION, static function () {
     $paso = $in['data']['paso'] ?? '';
     if ($paso === 'corregir') { show_form('', $in['raw']); exit; }
     $d = validate($in['raw']);
-    if (!$d) { show_form('Revisa la referencia, el importe y el móvil.', $in['raw']); exit; }
+    if (!$d) { show_form(invalid_reason($in['raw']), $in['raw']); exit; }
     $limit = (int) (config()['limit'] ?? 0);
     if ($limit > 0 && (int) round((float) $d['amount'] * 100) > $limit) { show_form('El importe supera el límite configurado. Consulta con Oficina.', $in['raw']); exit; }
     if ($paso === 'revisar') {

@@ -60,6 +60,13 @@ function issue_codection_link($vendor, array $request, array $config): ?array {
     return [$id, $link];
 }
 
+/** Visita automática para hacer la vista previa del enlace (no es el cliente). */
+function is_preview_request(string $ua, string $method): bool {
+    if (in_array(strtoupper($method), ['HEAD', 'OPTIONS'], true)) { return true; }
+    if (trim($ua) === '') { return true; }
+    return (bool) preg_match('/whatsapp|facebookexternalhit|facebot|meta-externalagent|telegrambot|twitterbot|slackbot|discordbot|linkedinbot|skypeuripreview|googlebot|bingbot|applebot|bot\b|crawler|spider|preview|curl|wget|python-requests|go-http-client/i', $ua);
+}
+
 /** Deja el enlace inservible en Codection: caducidad en el pasado. */
 function expire_link(int $id): void {
     update_post_meta($id, '_caducidad', gmdate('Y-m-d H:i:s', time() - 60));
@@ -80,6 +87,19 @@ add_action('init', static function () {
     // Que WP Super Cache (u otra caché) no guarde la pasarela de este enlace:
     // si la guardara, seguiría abriéndose después de pagado o anulado.
     if (!defined('DONOTCACHEPAGE')) { define('DONOTCACHEPAGE', true); }
+    // WhatsApp, Telegram, etc. visitan el enlace para hacer la vista previa. Si llegaran
+    // a Codection, este abriría un pago y el cliente vería «pago en curso» (visto en la web
+    // el 22/12/2026 con LR-PRUEBA-7). A esas visitas se les da una página neutra.
+    if (is_preview_request($_SERVER['HTTP_USER_AGENT'] ?? '', $_SERVER['REQUEST_METHOD'] ?? 'GET')) {
+        nocache_headers();
+        status_header(200);
+        header('Content-Type: text/html; charset=utf-8');
+        echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Enlace de pago · Ibérica Seguridad</title>'
+           . '<meta property="og:title" content="Enlace de pago · Ibérica Seguridad">'
+           . '<meta property="og:description" content="Pago seguro con tarjeta o Bizum."><meta name="robots" content="noindex"></head>'
+           . '<body><p>Enlace de pago de Ibérica Seguridad.</p></body></html>';
+        exit;
+    }
     $estado = link_status($id);
     if ($estado['code'] === 'pendiente') { return; }
     nocache_headers();
