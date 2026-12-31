@@ -7700,7 +7700,8 @@ app.get("/admin/api/altas-casa/lanzar", authAdmin, async (req, res) => res.json(
 // una campaña más (etiqueta REACT-3M).
 const REACT3M_PLANTILLA = process.env.REACT3M_TEMPLATE || "iberica_reactivacion_mes3";
 const REACT3M_RECORDATORIO = process.env.REACT3M_TEMPLATE_RECORDATORIO || "iberica_reactivacion_seguimiento";
-const REACT3M_ACTIVO = () => (process.env.REACT3M || "on").toLowerCase() !== "off";
+// Apagado el 31/12/2026 por decisión de Noemí (406 envíos, 1 trabajo). REACT3M=on en Railway lo enciende.
+const REACT3M_ACTIVO = () => (process.env.REACT3M || "off").trim().toLowerCase() === "on";
 const REACT3M_DIAS = 90, REACT3M_DIAS_REC = 7, REACT3M_DIAS_MAX = 120;
 const reactivacion3m = { porParte: {}, ultimoDia: null };
 let react3mEnCurso = false;
@@ -7746,7 +7747,7 @@ function registrarReact3m(caso, telefono, nombre, cerradoTs = Date.now()) {
 }
 
 async function react3mDiario({ forzar = false } = {}) {
-  if (!REACT3M_ACTIVO()) return { ok: false, motivo: "desactivado (REACT3M=off)" };
+  if (!REACT3M_ACTIVO()) return { ok: false, motivo: "desactivado (se enciende con REACT3M=on)" };
   const hoy = diaMadrid(new Date());
   if (!forzar) {
     if (!esLaborable(new Date()) || !enVentanaCampana()) return { ok: false, motivo: "fuera_de_ventana" };
